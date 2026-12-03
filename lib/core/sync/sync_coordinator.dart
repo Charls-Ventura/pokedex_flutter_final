@@ -2,11 +2,12 @@ import '../errors/failures.dart';
 import '../network/api_health_service.dart';
 import 'retry_policy.dart';
 
-/// Coordina la disponibilidad remota y los reintentos
-/// de las operaciones de sincronización.
 class SyncCoordinator {
   final Future<ApiHealthResult> Function() checkHealth;
+
   final RetryPolicy retryPolicy;
+
+  final void Function(Failure failure)? onRemoteFailure;
 
   final void Function(int nextAttempt, Duration delay, Failure failure)?
   onRetry;
@@ -14,11 +15,10 @@ class SyncCoordinator {
   SyncCoordinator({
     required this.checkHealth,
     required this.retryPolicy,
+    this.onRemoteFailure,
     this.onRetry,
   });
 
-  /// Ejecuta una operación remota únicamente cuando
-  /// el servicio está disponible.
   Future<T> run<T>(Future<T> Function() operation) {
     var allowRetry = true;
 
@@ -28,7 +28,13 @@ class SyncCoordinator {
 
         switch (health.status) {
           case ApiHealthStatus.online:
-            return operation();
+            try {
+              return await operation();
+            } on Failure catch (failure) {
+              onRemoteFailure?.call(failure);
+
+              rethrow;
+            }
 
           case ApiHealthStatus.offline:
             allowRetry = false;

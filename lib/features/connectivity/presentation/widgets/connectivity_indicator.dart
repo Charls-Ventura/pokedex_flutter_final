@@ -1,129 +1,190 @@
-import 'dart:async';
-
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
-class ConnectivityIndicator extends StatefulWidget {
-  const ConnectivityIndicator({super.key});
+import 'package:pokedex_flutter/core/network/api_health_service.dart';
+import 'package:pokedex_flutter/core/sync/sync_metadata.dart';
 
-  @override
-  State<ConnectivityIndicator> createState() => _ConnectivityIndicatorState();
-}
+class ConnectivityIndicator extends StatelessWidget {
+  final ApiHealthResult health;
+  final bool isSyncing;
 
-class _ConnectivityIndicatorState extends State<ConnectivityIndicator>
-    with WidgetsBindingObserver {
-  final Connectivity _connectivity = Connectivity();
+  final SyncMetadata? pagination;
+  final SyncMetadata? refresh;
 
-  StreamSubscription<List<ConnectivityResult>>? _subscription;
+  const ConnectivityIndicator({
+    super.key,
+    required this.health,
+    required this.isSyncing,
+    this.pagination,
+    this.refresh,
+  });
 
-  bool? _isOnline;
+  DateTime? get _lastSuccessAt {
+    final paginationDate = pagination?.lastSuccessAt;
+    final refreshDate = refresh?.lastSuccessAt;
 
-  @override
-  void initState() {
-    super.initState();
+    if (paginationDate == null) {
+      return refreshDate;
+    }
 
-    WidgetsBinding.instance.addObserver(this);
+    if (refreshDate == null) {
+      return paginationDate;
+    }
 
-    // Escuchamos los cambios de conexión.
-    _subscription = _connectivity.onConnectivityChanged.listen(_updateStatus);
-
-    // Comprobamos la conexión al abrir la aplicación.
-    _checkConnection();
+    return paginationDate.isAfter(refreshDate) ? paginationDate : refreshDate;
   }
 
-  Future<void> _checkConnection() async {
-    try {
-      final results = await _connectivity.checkConnectivity();
-      _updateStatus(results);
-    } catch (_) {
-      // Si no podemos comprobarlo, no afirmamos
-      // que existe o que falta conexión.
-      if (mounted) {
-        setState(() => _isOnline = null);
+  String _formatDate(DateTime date) {
+    final local = date.toLocal();
+
+    String pad(int value) {
+      return value.toString().padLeft(2, '0');
+    }
+
+    return '${pad(local.day)}/${pad(local.month)}/${local.year} '
+        '${pad(local.hour)}:${pad(local.minute)}';
+  }
+
+  String get _serviceLabel {
+    return switch (health.status) {
+      ApiHealthStatus.unknown => 'Comprobando servicio',
+      ApiHealthStatus.offline => 'Offline',
+      ApiHealthStatus.online => 'Online',
+      ApiHealthStatus.serviceUnavailable => 'Servicio no disponible',
+    };
+  }
+
+  String get _statusLabel {
+    if (health.status == ApiHealthStatus.offline ||
+        health.status == ApiHealthStatus.serviceUnavailable) {
+      return _serviceLabel;
+    }
+
+    if (isSyncing) {
+      return 'Sincronizando';
+    }
+
+    return _serviceLabel;
+  }
+
+  IconData get _statusIcon {
+    if (health.status == ApiHealthStatus.offline) {
+      return Icons.wifi_off;
+    }
+
+    if (health.status == ApiHealthStatus.serviceUnavailable) {
+      return Icons.warning_amber;
+    }
+
+    if (isSyncing) {
+      return Icons.sync;
+    }
+
+    return health.isOnline ? Icons.wifi : Icons.cloud_queue;
+  }
+
+  String get _freshnessLabel {
+    final date = _lastSuccessAt;
+
+    if (date == null) {
+      return 'Sin sincronización exitosa';
+    }
+
+    return 'Última sincronización: ${_formatDate(date)}';
+  }
+
+  String? get _activityLabel {
+    if (isSyncing) {
+      if (_statusLabel == 'Sincronizando') {
+        return '$_serviceLabel · Puedes seguir navegando';
       }
+
+      return 'Actualización en curso';
     }
-  }
 
-  void _updateStatus(List<ConnectivityResult> results) {
-    if (!mounted) return;
-
-    final connected = results.any(
-      (result) => result != ConnectivityResult.none,
-    );
-
-    if (_isOnline != connected) {
-      setState(() {
-        _isOnline = connected;
-      });
+    if (pagination?.status == SyncStatus.failed ||
+        refresh?.status == SyncStatus.failed) {
+      return 'Actualización pendiente';
     }
-  }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Android puede no enviar cambios de red
-    // mientras la aplicación está en segundo plano.
-    if (state == AppLifecycleState.resumed) {
-      _checkConnection();
-    }
-  }
-
-  @override
-  void dispose() {
-    _subscription?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final online = _isOnline == true;
-    final checking = _isOnline == null;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
-    final color = checking
-        ? Colors.grey
-        : online
-        ? Colors.green.shade700
-        : Colors.red.shade700;
+    final activity = _activityLabel;
 
-    final icon = checking
-        ? Icons.sync
-        : online
-        ? Icons.wifi
-        : Icons.wifi_off;
+    final semanticLabel = [
+      _statusLabel,
+      'Origen: datos locales',
+      _freshnessLabel,
+      ?activity,
+    ].join('. ');
 
-    final label = checking
-        ? 'Comprobando'
-        : online
-        ? 'Online'
-        : 'Offline';
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      excludeSemantics: true,
+      label: semanticLabel,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: colors.surfaceContainerHighest,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(_statusIcon, size: 24, color: colors.onSurface),
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 15,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
+            const SizedBox(width: 12),
+
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _statusLabel,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 4),
+
+                  Text(
+                    'Origen: datos locales',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+
+                  Text(
+                    _freshnessLabel,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+
+                  if (activity != null)
+                    Text(
+                      activity,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
+
+                  if (isSyncing) ...[
+                    const SizedBox(height: 8),
+                    const LinearProgressIndicator(),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
