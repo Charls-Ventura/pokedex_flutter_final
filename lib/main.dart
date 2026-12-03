@@ -1,17 +1,26 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app/app_shell.dart';
 import 'core/database/app_database.dart';
+import 'core/network/api_health_service.dart';
 import 'core/network/graphql_client.dart';
+import 'core/sync/automatic_sync_service.dart';
 import 'core/sync/catalog_sync_service.dart';
+import 'core/sync/retry_policy.dart';
+import 'core/sync/sync_coordinator.dart';
+import 'core/sync/sync_metadata.dart';
 import 'core/sync/sync_metadata_local_data_source.dart';
 import 'features/pokemon/data/local/pokemon_local_data_source.dart';
 import 'features/pokemon/data/remote/pokemon_remote_data_source.dart';
 import 'features/pokemon/data/repositories/pokemon_local_repository.dart';
 import 'features/pokemon/presentation/pages/catalog_page.dart';
-import 'app/app_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
   runApp(const PokedexApp());
 }
 
@@ -22,43 +31,149 @@ class PokedexApp extends StatefulWidget {
   State<PokedexApp> createState() => _PokedexAppState();
 }
 
-class _PokedexAppState extends State<PokedexApp> {
+class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
   late final AppDatabase database;
   late final GraphqlClient graphqlClient;
+
   late final PokemonLocalRepository pokemonRepository;
+
+  late final ApiHealthService apiHealthService;
   late final CatalogSyncService syncService;
+  late final AutomaticSyncService automaticSync;
+
+  late final Stream<SyncMetadata?> paginationStream;
+  late final Stream<SyncMetadata?> refreshStream;
+
+  late final Stream<SyncMetadata?> headerPaginationStream;
+  late final Stream<SyncMetadata?> headerRefreshStream;
 
   @override
   void initState() {
     super.initState();
 
-    // Abrimos la base local.
+    WidgetsBinding.instance.addObserver(this);
+
     database = AppDatabase();
 
-    // Preparamos las fuentes de datos.
     final local = PokemonLocalDataSource(database);
-    final remoteClient = GraphqlClient();
-    graphqlClient = remoteClient;
 
-    final remote = PokemonRemoteDataSource(remoteClient);
+    graphqlClient = GraphqlClient();
+
+    final remote = PokemonRemoteDataSource(graphqlClient);
     final metadata = SyncMetadataLocalDataSource(database);
 
-    // Repositorio de lectura local.
+    final connectivity = Connectivity();
+
+    final networkChanges = connectivity.onConnectivityChanged
+        .where((results) => results.isNotEmpty)
+        .map(
+          (results) =>
+              results.any((result) => result != ConnectivityResult.none),
+        );
+
+    apiHealthService = ApiHealthService(
+      client: graphqlClient,
+      checkConnectivity: connectivity.checkConnectivity,
+    );
+
+    final coordinator = SyncCoordinator(
+      checkHealth: apiHealthService.check,
+      retryPolicy: RetryPolicy(),
+      onRemoteFailure: apiHealthService.reportRemoteFailure,
+      onRetry: (nextAttempt, delay, failure) {
+        debugPrint(
+          '[SYNC] Reintento $nextAttempt '
+          'en ${delay.inMilliseconds} ms. '
+          'Fallo: ${failure.runtimeType}',
+        );
+      },
+    );
+
     pokemonRepository = PokemonLocalRepository(local);
 
-    // Servicio que descarga y guarda Pokémon.
     syncService = CatalogSyncService(
       db: database,
       remote: remote,
       local: local,
       metadata: metadata,
+      coordinator: coordinator,
+    );
+
+    paginationStream = metadata.watchMetadata(CatalogSyncService.resourceKey);
+
+    refreshStream = metadata.watchMetadata(
+      CatalogSyncService.refreshResourceKey,
+    );
+
+    headerPaginationStream = metadata.watchMetadata(
+      CatalogSyncService.resourceKey,
+    );
+
+    headerRefreshStream = metadata.watchMetadata(
+      CatalogSyncService.refreshResourceKey,
+    );
+
+    automaticSync = AutomaticSyncService(
+      readPagination: () {
+        return metadata.watchMetadata(CatalogSyncService.resourceKey).first;
+      },
+      refreshStoredCatalog: syncService.refreshStoredCatalog,
+      syncNextPage: syncService.syncNextPage,
+      networkChanges: networkChanges,
+      onError: (error, stackTrace) {
+        debugPrint('[SYNC] $error');
+      },
+    );
+
+    unawaited(automaticSync.start());
+
+    apiHealthService.startMonitoring(
+      networkChanges: networkChanges,
+      isSyncBusy: () => automaticSync.isBusy,
+      onRecovered: () {
+        unawaited(automaticSync.requestSync(followUpIfBusy: true));
+      },
     );
   }
 
   @override
-  void dispose() {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(automaticSync.resume());
+
+        apiHealthService.resumeMonitoring();
+
+      case AppLifecycleState.inactive:
+        break;
+
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        automaticSync.pause();
+
+        apiHealthService.pauseMonitoring();
+    }
+  }
+
+  Future<void> _closeResources() async {
+    apiHealthService.pauseMonitoring();
+
+    await automaticSync.dispose();
+
+    await apiHealthService.dispose();
+
     graphqlClient.dispose();
-    database.close();
+
+    await database.close();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
+    unawaited(_closeResources());
+
     super.dispose();
   }
 
@@ -67,18 +182,27 @@ class _PokedexAppState extends State<PokedexApp> {
     return MaterialApp(
       title: 'Pokédex Flutter',
       debugShowCheckedModeBanner: false,
+
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.red),
         useMaterial3: true,
       ),
 
       builder: (context, child) {
-        return AppShell(child: child ?? const SizedBox.shrink());
+        return AppShell(
+          healthService: apiHealthService,
+          automaticSync: automaticSync,
+          paginationStream: headerPaginationStream,
+          refreshStream: headerRefreshStream,
+          child: child ?? const SizedBox.shrink(),
+        );
       },
 
       home: CatalogPage(
         repository: pokemonRepository,
-        syncService: syncService,
+        automaticSync: automaticSync,
+        paginationStream: paginationStream,
+        refreshStream: refreshStream,
       ),
     );
   }
