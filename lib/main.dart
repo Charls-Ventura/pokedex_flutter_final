@@ -1,20 +1,26 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app/app_shell.dart';
 import 'core/database/app_database.dart';
 import 'core/network/api_health_service.dart';
 import 'core/network/graphql_client.dart';
+import 'core/sync/automatic_sync_service.dart';
 import 'core/sync/catalog_sync_service.dart';
 import 'core/sync/retry_policy.dart';
 import 'core/sync/sync_coordinator.dart';
+import 'core/sync/sync_metadata.dart';
 import 'core/sync/sync_metadata_local_data_source.dart';
 import 'features/pokemon/data/local/pokemon_local_data_source.dart';
 import 'features/pokemon/data/remote/pokemon_remote_data_source.dart';
 import 'features/pokemon/data/repositories/pokemon_local_repository.dart';
 import 'features/pokemon/presentation/pages/catalog_page.dart';
-import 'app/app_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+
   runApp(const PokedexApp());
 }
 
@@ -25,20 +31,26 @@ class PokedexApp extends StatefulWidget {
   State<PokedexApp> createState() => _PokedexAppState();
 }
 
-class _PokedexAppState extends State<PokedexApp> {
+class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
   late final AppDatabase database;
   late final GraphqlClient graphqlClient;
+
   late final PokemonLocalRepository pokemonRepository;
+
   late final CatalogSyncService syncService;
+  late final AutomaticSyncService automaticSync;
+
+  late final Stream<SyncMetadata?> paginationStream;
+  late final Stream<SyncMetadata?> refreshStream;
 
   @override
   void initState() {
     super.initState();
 
-    // Base de datos local.
+    WidgetsBinding.instance.addObserver(this);
+
     database = AppDatabase();
 
-    // Fuentes de datos.
     final local = PokemonLocalDataSource(database);
 
     graphqlClient = GraphqlClient();
@@ -46,16 +58,16 @@ class _PokedexAppState extends State<PokedexApp> {
     final remote = PokemonRemoteDataSource(graphqlClient);
     final metadata = SyncMetadataLocalDataSource(database);
 
-    // Monitor de disponibilidad efectiva de PokeAPI.
-    final apiHealthService = ApiHealthService(client: graphqlClient);
+    final connectivity = Connectivity();
 
-    // Política de reintentos controlados.
-    final retryPolicy = RetryPolicy();
+    final apiHealthService = ApiHealthService(
+      client: graphqlClient,
+      checkConnectivity: connectivity.checkConnectivity,
+    );
 
-    // Coordinación de disponibilidad y reintentos.
     final coordinator = SyncCoordinator(
       checkHealth: apiHealthService.check,
-      retryPolicy: retryPolicy,
+      retryPolicy: RetryPolicy(),
       onRetry: (nextAttempt, delay, failure) {
         debugPrint(
           '[SYNC] Reintento $nextAttempt '
@@ -65,10 +77,8 @@ class _PokedexAppState extends State<PokedexApp> {
       },
     );
 
-    // Repositorio de lectura local.
     pokemonRepository = PokemonLocalRepository(local);
 
-    // Servicio de sincronización del catálogo.
     syncService = CatalogSyncService(
       db: database,
       remote: remote,
@@ -76,12 +86,64 @@ class _PokedexAppState extends State<PokedexApp> {
       metadata: metadata,
       coordinator: coordinator,
     );
+
+    paginationStream = metadata.watchMetadata(CatalogSyncService.resourceKey);
+
+    refreshStream = metadata.watchMetadata(
+      CatalogSyncService.refreshResourceKey,
+    );
+
+    automaticSync = AutomaticSyncService(
+      readPagination: () {
+        return metadata.watchMetadata(CatalogSyncService.resourceKey).first;
+      },
+      refreshStoredCatalog: syncService.refreshStoredCatalog,
+      syncNextPage: syncService.syncNextPage,
+      networkChanges: connectivity.onConnectivityChanged
+          .where((results) => results.isNotEmpty)
+          .map(
+            (results) =>
+                results.any((result) => result != ConnectivityResult.none),
+          ),
+      onError: (error, stackTrace) {
+        debugPrint('[SYNC] $error');
+      },
+    );
+
+    // La interfaz no espera a que termine la sincronización.
+    unawaited(automaticSync.start());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(automaticSync.resume());
+
+      case AppLifecycleState.inactive:
+        break;
+
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        automaticSync.pause();
+    }
+  }
+
+  Future<void> _closeResources() async {
+    await automaticSync.dispose();
+
+    graphqlClient.dispose();
+
+    await database.close();
   }
 
   @override
   void dispose() {
-    graphqlClient.dispose();
-    database.close();
+    WidgetsBinding.instance.removeObserver(this);
+
+    unawaited(_closeResources());
+
     super.dispose();
   }
 
@@ -99,7 +161,9 @@ class _PokedexAppState extends State<PokedexApp> {
       },
       home: CatalogPage(
         repository: pokemonRepository,
-        syncService: syncService,
+        automaticSync: automaticSync,
+        paginationStream: paginationStream,
+        refreshStream: refreshStream,
       ),
     );
   }
