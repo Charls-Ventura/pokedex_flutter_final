@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/database/app_database.dart';
+import 'core/network/api_health_service.dart';
 import 'core/network/graphql_client.dart';
 import 'core/sync/catalog_sync_service.dart';
+import 'core/sync/retry_policy.dart';
+import 'core/sync/sync_coordinator.dart';
 import 'core/sync/sync_metadata_local_data_source.dart';
 import 'features/pokemon/data/local/pokemon_local_data_source.dart';
 import 'features/pokemon/data/remote/pokemon_remote_data_source.dart';
@@ -32,26 +35,46 @@ class _PokedexAppState extends State<PokedexApp> {
   void initState() {
     super.initState();
 
-    // Abrimos la base local.
+    // Base de datos local.
     database = AppDatabase();
 
-    // Preparamos las fuentes de datos.
+    // Fuentes de datos.
     final local = PokemonLocalDataSource(database);
-    final remoteClient = GraphqlClient();
-    graphqlClient = remoteClient;
 
-    final remote = PokemonRemoteDataSource(remoteClient);
+    graphqlClient = GraphqlClient();
+
+    final remote = PokemonRemoteDataSource(graphqlClient);
     final metadata = SyncMetadataLocalDataSource(database);
+
+    // Monitor de disponibilidad efectiva de PokeAPI.
+    final apiHealthService = ApiHealthService(client: graphqlClient);
+
+    // Política de reintentos controlados.
+    final retryPolicy = RetryPolicy();
+
+    // Coordinación de disponibilidad y reintentos.
+    final coordinator = SyncCoordinator(
+      checkHealth: apiHealthService.check,
+      retryPolicy: retryPolicy,
+      onRetry: (nextAttempt, delay, failure) {
+        debugPrint(
+          '[SYNC] Reintento $nextAttempt '
+          'en ${delay.inMilliseconds} ms. '
+          'Fallo: ${failure.runtimeType}',
+        );
+      },
+    );
 
     // Repositorio de lectura local.
     pokemonRepository = PokemonLocalRepository(local);
 
-    // Servicio que descarga y guarda Pokémon.
+    // Servicio de sincronización del catálogo.
     syncService = CatalogSyncService(
       db: database,
       remote: remote,
       local: local,
       metadata: metadata,
+      coordinator: coordinator,
     );
   }
 
@@ -71,11 +94,9 @@ class _PokedexAppState extends State<PokedexApp> {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.red),
         useMaterial3: true,
       ),
-
       builder: (context, child) {
         return AppShell(child: child ?? const SizedBox.shrink());
       },
-
       home: CatalogPage(
         repository: pokemonRepository,
         syncService: syncService,

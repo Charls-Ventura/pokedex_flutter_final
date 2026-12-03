@@ -1,8 +1,10 @@
 import 'package:pokedex_flutter/core/database/app_database.dart';
+import 'package:pokedex_flutter/core/sync/sync_coordinator.dart';
 import 'package:pokedex_flutter/core/sync/sync_metadata.dart';
 import 'package:pokedex_flutter/core/sync/sync_metadata_local_data_source.dart';
 import 'package:pokedex_flutter/features/pokemon/data/local/pokemon_local_data_source.dart';
 import 'package:pokedex_flutter/features/pokemon/data/remote/pokemon_remote_data_source.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 
 class CatalogSyncService {
   static const String resourceKey = 'catalog';
@@ -12,6 +14,7 @@ class CatalogSyncService {
   final PokemonRemoteDataSource remote;
   final PokemonLocalDataSource local;
   final SyncMetadataLocalDataSource metadata;
+  final SyncCoordinator? coordinator;
 
   Future<int>? _currentSync;
 
@@ -20,9 +23,10 @@ class CatalogSyncService {
     required this.remote,
     required this.local,
     required this.metadata,
+    this.coordinator,
   });
 
-  // Sincroniza la siguiente página disponible.
+  /// Sincroniza la siguiente página disponible.
   Future<int> syncNextPage() {
     // Evita iniciar dos descargas simultáneas.
     if (_currentSync != null) {
@@ -41,7 +45,7 @@ class CatalogSyncService {
   }
 
   Future<int> _performSync() async {
-    // 1. Consultar el progreso guardado.
+    // Consultar el progreso guardado.
     final previous = await metadata.watchMetadata(resourceKey).first;
 
     if (previous?.status == SyncStatus.exhausted) {
@@ -55,7 +59,7 @@ class CatalogSyncService {
       throw const FormatException('El marcador de paginación no es válido');
     }
 
-    // 2. Indicar que comenzó una sincronización.
+    // Registrar el inicio de la sincronización.
     await metadata.saveMetadata(
       SyncMetadata(
         resourceKey: resourceKey,
@@ -66,10 +70,18 @@ class CatalogSyncService {
     );
 
     try {
-      // 3. Descargar la siguiente página desde GraphQL.
-      final pokemons = await remote.fetchPage(limit: pageSize, offset: offset);
+      // Los reintentos se aplican únicamente a la descarga remota.
+      Future<List<Pokemon>> fetchPage() {
+        return remote.fetchPage(limit: pageSize, offset: offset);
+      }
 
-      // 4. Guardar datos y progreso en una transacción.
+      final activeCoordinator = coordinator;
+
+      final pokemons = activeCoordinator == null
+          ? await fetchPage()
+          : await activeCoordinator.run(fetchPage);
+
+      // Guardar datos y progreso en una transacción.
       await db.transaction(() async {
         await local.upsertPokemons(pokemons);
 
@@ -85,10 +97,9 @@ class CatalogSyncService {
         );
       });
 
-      // Devuelve cuántos Pokémon recibió la página.
       return pokemons.length;
     } catch (_) {
-      // Conservamos el offset anterior para poder reintentar.
+      // Conservar el progreso anterior y los datos locales.
       await metadata.saveMetadata(
         SyncMetadata(
           resourceKey: resourceKey,
