@@ -31,6 +31,11 @@ const _expectedTables = {
   'pokemon_varieties',
   'pokemon_forms',
   'pokemon_form_type_links',
+  'version_groups',
+  'moves',
+  'move_learn_methods',
+  'pokemon_move_links',
+  'type_damage_relations',
 };
 
 const _expectedIndexes = {
@@ -42,6 +47,9 @@ const _expectedIndexes = {
   'idx_evolution_to_species',
   'idx_variety_species',
   'idx_form_pokemon',
+  'idx_move_name',
+  'idx_pokemon_moves_filter',
+  'idx_damage_defending_type',
 };
 
 Pokemon _pikachu({String name = 'pikachu'}) {
@@ -70,9 +78,9 @@ Future<Set<String>> _readObjects(AppDatabase db, String type) async {
 }
 
 Future<void> _verifySchema(AppDatabase db) async {
-  expect(db.schemaVersion, 3);
+  expect(db.schemaVersion, 4);
 
-  expect(await _readSchemaVersion(db), 3);
+  expect(await _readSchemaVersion(db), 4);
 
   expect(await _readObjects(db, 'table'), containsAll(_expectedTables));
 

@@ -207,8 +207,10 @@ class SpeciesEggGroupLinks extends Table {
 class PokemonEvolutions extends Table {
   IntColumn get id => integer()();
 
+  @ReferenceName('outgoingEvolutions')
   IntColumn get fromSpeciesId => integer().references(PokemonSpecies, #id)();
 
+  @ReferenceName('incomingEvolutions')
   IntColumn get toSpeciesId => integer().references(PokemonSpecies, #id)();
 
   TextColumn get trigger => text()();
@@ -334,6 +336,110 @@ class PokemonFormTypeLinks extends Table {
 // BASE DE DATOS
 // ============================================================
 
+// ============================================================
+// MOVIMIENTOS Y VERSIONES - VERSION 4
+// ============================================================
+
+@DataClassName('VersionGroupRow')
+class VersionGroups extends Table {
+  IntColumn get id => integer()();
+
+  TextColumn get name => text()();
+
+  IntColumn get generationId => integer().nullable()();
+
+  IntColumn get sortOrder => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('MoveRow')
+@TableIndex(name: 'idx_move_name', columns: {#name})
+class Moves extends Table {
+  IntColumn get id => integer()();
+
+  TextColumn get name => text()();
+
+  IntColumn get typeId => integer().nullable().references(PokemonTypes, #id)();
+
+  TextColumn get damageClass => text().nullable()();
+
+  IntColumn get power => integer().nullable()();
+
+  IntColumn get accuracy => integer().nullable()();
+
+  IntColumn get pp => integer().nullable()();
+
+  IntColumn get priority => integer().nullable()();
+
+  TextColumn get effectSummary => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('MoveLearnMethodRow')
+class MoveLearnMethods extends Table {
+  IntColumn get id => integer()();
+
+  TextColumn get name => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('PokemonMoveLinkRow')
+@TableIndex(
+  name: 'idx_pokemon_moves_filter',
+  columns: {#pokemonId, #versionGroupId, #learnMethodId},
+)
+class PokemonMoveLinks extends Table {
+  IntColumn get pokemonId => integer().references(Pokemons, #id)();
+
+  IntColumn get moveId => integer().references(Moves, #id)();
+
+  IntColumn get versionGroupId => integer().references(VersionGroups, #id)();
+
+  IntColumn get learnMethodId => integer().references(MoveLearnMethods, #id)();
+
+  IntColumn get levelLearned =>
+      integer().customConstraint('NOT NULL CHECK (level_learned >= 0)')();
+
+  IntColumn get sortOrder => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {
+    pokemonId,
+    moveId,
+    versionGroupId,
+    learnMethodId,
+    levelLearned,
+  };
+}
+
+// ============================================================
+// RELACIONES DE DANO ENTRE TIPOS
+// ============================================================
+
+@DataClassName('TypeDamageRelationRow')
+@TableIndex(name: 'idx_damage_defending_type', columns: {#defendingTypeId})
+class TypeDamageRelations extends Table {
+  @ReferenceName('outgoingDamageRelations')
+  IntColumn get attackingTypeId => integer().references(PokemonTypes, #id)();
+
+  @ReferenceName('incomingDamageRelations')
+  IntColumn get defendingTypeId => integer().references(PokemonTypes, #id)();
+
+  // Factor en porcentaje: 0, 50, 100 o 200.
+  IntColumn get damageFactor => integer().customConstraint(
+    'NOT NULL CHECK (damage_factor IN (0, 50, 100, 200))',
+  )();
+
+  @override
+  Set<Column> get primaryKey => {attackingTypeId, defendingTypeId};
+}
+
 @DriftDatabase(
   tables: [
     Pokemons,
@@ -351,6 +457,11 @@ class PokemonFormTypeLinks extends Table {
     PokemonVarieties,
     PokemonForms,
     PokemonFormTypeLinks,
+    VersionGroups,
+    Moves,
+    MoveLearnMethods,
+    PokemonMoveLinks,
+    TypeDamageRelations,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -359,7 +470,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -419,6 +530,30 @@ class AppDatabase extends _$AppDatabase {
             'CREATE INDEX IF NOT EXISTS '
             'idx_form_pokemon '
             'ON pokemon_forms (pokemon_id)',
+          );
+        }
+        // Version 3 -> Version 4.
+        if (from < 4 && to >= 4) {
+          await migrator.createTable(versionGroups);
+          await migrator.createTable(moves);
+          await migrator.createTable(moveLearnMethods);
+          await migrator.createTable(pokemonMoveLinks);
+          await migrator.createTable(typeDamageRelations);
+
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_move_name '
+            'ON moves (name)',
+          );
+
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_pokemon_moves_filter '
+            'ON pokemon_move_links '
+            '(pokemon_id, version_group_id, learn_method_id)',
+          );
+
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_damage_defending_type '
+            'ON type_damage_relations (defending_type_id)',
           );
         }
       });
