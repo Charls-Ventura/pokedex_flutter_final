@@ -291,4 +291,3 @@ corresponde a los integrantes del proyecto.
 - 147 pruebas automatizadas aprobadas.
 
 [Documentacion tecnica de la fase 4](docs/fase-4-modelo-de-datos.md)
-
