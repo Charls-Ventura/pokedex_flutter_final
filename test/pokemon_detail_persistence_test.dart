@@ -1,3 +1,9 @@
+import 'dart:async';
+
+import 'package:pokedex_flutter/core/errors/failures.dart';
+import 'package:pokedex_flutter/features/pokemon/data/local/pokemon_detail_reader.dart';
+import 'package:pokedex_flutter/features/pokemon/data/repositories/pokemon_detail_repository_impl.dart';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -364,6 +370,255 @@ void main() {
       expect(pokemon.name, 'pikachu');
 
       expect(await db.select(db.typeDamageRelations).get(), hasLength(18));
+    });
+  });
+
+  group('Lectura reactiva y repositorio', () {
+    late AppDatabase db;
+    late PokemonDetailLocalDataSource local;
+    late PokemonDetailReader reader;
+
+    setUp(() {
+      db = AppDatabase.forTesting(NativeDatabase.memory());
+
+      local = PokemonDetailLocalDataSource(db);
+      reader = PokemonDetailReader(db);
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    test('Reconstruye todas las secciones desde SQLite', () async {
+      await local.saveSnapshot(_snapshot());
+
+      final detail = await reader.readById(25);
+
+      expect(detail, isNotNull);
+
+      expect(detail!.id, 25);
+      expect(detail.pokemon.name, 'pikachu');
+      expect(detail.pokemon.types.single.name, 'electric');
+
+      expect(detail.stats.total, 320);
+      expect(detail.heightMeters, 0.4);
+      expect(detail.weightKilograms, 6.0);
+
+      expect(detail.hasShiny, isTrue);
+
+      expect(detail.abilities.length, 2);
+
+      expect(
+        detail.abilities.where((ability) => ability.isHidden).single.id,
+        31,
+      );
+
+      expect(detail.species.id, 25);
+      expect(detail.species.eggGroups.length, 2);
+
+      expect(detail.evolutions.length, 1);
+
+      expect(detail.evolutions.single.to.name, 'raichu');
+
+      expect(detail.evolutions.single.item, 'thunder-stone');
+
+      expect(detail.variants.length, 1);
+      expect(detail.variants.single.forms.length, 2);
+
+      expect(detail.variants.single.forms.first.types.single.id, 13);
+
+      expect(detail.moves.length, 2);
+
+      final levelUp = detail.filterMoves(versionGroupId: 25);
+
+      expect(levelUp.single.id, 85);
+      expect(levelUp.single.levelLearned, 36);
+      expect(levelUp.single.type?.name, 'electric');
+
+      final machine = detail.filterMoves(versionGroupId: 25, method: 'machine');
+
+      expect(machine.single.id, 86);
+      expect(machine.single.power, isNull);
+
+      expect(detail.matchups.length, 18);
+
+      expect(detail.weaknesses.single.attackingType.name, 'ground');
+
+      expect(detail.weaknesses.single.multiplier, 2.0);
+
+      expect(detail.resistances.length, 3);
+      expect(detail.immunities, isEmpty);
+    });
+
+    test('Emite cambios reactivos sin realizar solicitudes remotas', () async {
+      final iterator = StreamIterator(reader.watchById(25));
+
+      addTearDown(iterator.cancel);
+
+      expect(await iterator.moveNext(), isTrue);
+      expect(iterator.current, isNull);
+
+      await local.saveSnapshot(_snapshot());
+
+      expect(await iterator.moveNext(), isTrue);
+
+      expect(iterator.current?.pokemon.name, 'pikachu');
+
+      expect(iterator.current?.abilities.length, 2);
+
+      await local.saveSnapshot(
+        _snapshot(
+          name: 'pikachu-updated',
+          abilities: const [_static],
+          moves: const [_thunderbolt],
+          includeAlternateForm: false,
+        ),
+      );
+
+      expect(await iterator.moveNext(), isTrue);
+
+      final updated = iterator.current!;
+
+      expect(updated.pokemon.name, 'pikachu-updated');
+
+      expect(updated.abilities.length, 1);
+      expect(updated.moves.length, 1);
+
+      expect(updated.variants.single.forms.length, 1);
+
+      await iterator.cancel();
+    });
+
+    test('No presenta como completo un detalle sin matriz de dano', () async {
+      expect(await reader.readById(25), isNull);
+
+      await local.saveSnapshot(_snapshot());
+
+      expect(await reader.readById(25), isNotNull);
+
+      // Simula datos locales incompletos.
+      await db.customStatement('''
+          DELETE FROM type_damage_relations
+          WHERE attacking_type_id = 5
+            AND defending_type_id = 13
+        ''');
+
+      expect(await reader.readById(25), isNull);
+
+      // La lectura no elimina los datos existentes.
+      expect(await db.select(db.pokemonDetails).get(), hasLength(1));
+
+      // Una nueva sincronizacion restaura el detalle.
+      await local.saveSnapshot(_snapshot());
+
+      final restored = await reader.readById(25);
+
+      expect(restored?.matchups.length, 18);
+    });
+
+    test('Deduplica solicitudes simultaneas del mismo Pokemon', () async {
+      var requests = 0;
+
+      final pending = Completer<PokemonDetailSnapshot>();
+
+      final repository = PokemonDetailRepositoryImpl(
+        reader: reader,
+        local: local,
+        fetchSnapshot: (id) {
+          requests++;
+          expect(id, 25);
+
+          return pending.future;
+        },
+      );
+
+      final first = repository.refreshById(25);
+      final second = repository.refreshById(25);
+
+      expect(identical(first, second), isTrue);
+      expect(requests, 1);
+
+      pending.complete(_snapshot());
+
+      await Future.wait([first, second]);
+
+      final detail = await repository.watchById(25).first;
+
+      expect(detail?.id, 25);
+      expect(detail?.stats.total, 320);
+
+      // Una lectura local no descarga nuevamente.
+      expect(requests, 1);
+    });
+
+    test(
+      'Conserva el detalle cuando falla la red y permite reintentar',
+      () async {
+        await local.saveSnapshot(_snapshot());
+
+        final favorites = FavoriteLocalDataSource(db);
+
+        await favorites.addFavorite(25);
+
+        var requests = 0;
+
+        final repository = PokemonDetailRepositoryImpl(
+          reader: reader,
+          local: local,
+          fetchSnapshot: (id) async {
+            requests++;
+
+            if (requests == 1) {
+              throw const NetworkFailure();
+            }
+
+            return _snapshot(name: 'pikachu-updated');
+          },
+        );
+
+        await expectLater(
+          repository.refreshById(25),
+          throwsA(isA<NetworkFailure>()),
+        );
+
+        final cached = await repository.watchById(25).first;
+
+        expect(cached?.pokemon.name, 'pikachu');
+        expect(cached?.abilities.length, 2);
+
+        // Despues del fallo puede realizarse otra solicitud.
+        await repository.refreshById(25);
+
+        final updated = await repository.watchById(25).first;
+
+        expect(updated?.pokemon.name, 'pikachu-updated');
+        expect(requests, 2);
+
+        final saved = await favorites.watchFavorites().first;
+
+        expect(saved.single.pokemonId, 25);
+      },
+    );
+
+    test('Rechaza detalles que no corresponden al ID solicitado', () async {
+      final repository = PokemonDetailRepositoryImpl(
+        reader: reader,
+        local: local,
+        fetchSnapshot: (_) async => _snapshot(),
+      );
+
+      // El snapshot contiene a Pikachu, ID 25.
+      // La solicitud corresponde a Raichu, ID 26.
+      await expectLater(
+        repository.refreshById(26),
+        throwsA(isA<InvalidResponseFailure>()),
+      );
+
+      expect(await db.select(db.pokemonDetails).get(), isEmpty);
+
+      expect(await db.select(db.pokemons).get(), isEmpty);
+
+      await expectLater(repository.refreshById(0), throwsArgumentError);
     });
   });
 }

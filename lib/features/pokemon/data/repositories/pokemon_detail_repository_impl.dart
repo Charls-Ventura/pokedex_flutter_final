@@ -1,0 +1,70 @@
+import 'package:pokedex_flutter/core/errors/failures.dart';
+import 'package:pokedex_flutter/core/sync/sync_coordinator.dart';
+
+import '../../domain/entities/pokemon_detail.dart';
+import '../../domain/repositories/pokemon_detail_repository.dart';
+import '../local/pokemon_detail_local_data_source.dart';
+import '../local/pokemon_detail_reader.dart';
+import '../models/pokemon_detail_snapshot.dart';
+
+typedef FetchPokemonDetailSnapshot = Future<PokemonDetailSnapshot> Function(
+  int pokemonId,
+);
+
+class PokemonDetailRepositoryImpl implements PokemonDetailRepository {
+  final PokemonDetailReader reader;
+  final PokemonDetailLocalDataSource local;
+  final FetchPokemonDetailSnapshot fetchSnapshot;
+  final SyncCoordinator? coordinator;
+
+  final Map<int, Future<void>> _inFlight = {};
+
+  PokemonDetailRepositoryImpl({
+    required this.reader,
+    required this.local,
+    required this.fetchSnapshot,
+    this.coordinator,
+  });
+
+  @override
+  Stream<PokemonDetail?> watchById(int pokemonId) {
+    return reader.watchById(pokemonId);
+  }
+
+  @override
+  Future<void> refreshById(int pokemonId) {
+    if (pokemonId <= 0) {
+      return Future<void>.error(ArgumentError.value(pokemonId, 'pokemonId'));
+    }
+
+    final existing = _inFlight[pokemonId];
+
+    if (existing != null) {
+      return existing;
+    }
+
+    final operation = _refresh(pokemonId).whenComplete(() {
+      _inFlight.remove(pokemonId);
+    });
+
+    _inFlight[pokemonId] = operation;
+
+    return operation;
+  }
+
+  Future<void> _refresh(int pokemonId) async {
+    final sync = coordinator;
+
+    final snapshot = sync == null
+        ? await fetchSnapshot(pokemonId)
+        : await sync.run(() => fetchSnapshot(pokemonId));
+
+    if (snapshot.detail.id != pokemonId) {
+      throw const InvalidResponseFailure(
+        'El detalle recibido no corresponde al Pokemon solicitado.',
+      );
+    }
+
+    await local.saveSnapshot(snapshot);
+  }
+}
