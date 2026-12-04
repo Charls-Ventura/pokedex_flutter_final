@@ -1,0 +1,317 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:pokedex_flutter/core/errors/failures.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_detail.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_type.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_detail_repository.dart';
+import 'package:pokedex_flutter/features/pokemon/presentation/controllers/pokemon_detail_controller.dart';
+import 'package:pokedex_flutter/features/pokemon/presentation/pages/pokemon_detail_page.dart';
+
+class _FakeRepository implements PokemonDetailRepository {
+  final changes = StreamController<PokemonDetail?>.broadcast(sync: true);
+
+  Completer<void> pending = Completer<void>();
+
+  int reads = 0;
+  int refreshes = 0;
+
+  @override
+  Stream<PokemonDetail?> watchById(int pokemonId) {
+    expect(pokemonId, 25);
+
+    reads++;
+
+    return changes.stream;
+  }
+
+  @override
+  Future<void> refreshById(int pokemonId) {
+    expect(pokemonId, 25);
+
+    refreshes++;
+
+    return pending.future;
+  }
+}
+
+PokemonDetail _detail() {
+  final date = DateTime.utc(2026, 12, 4);
+
+  return PokemonDetail(
+    pokemon: Pokemon(
+      id: 25,
+      nationalDexNumber: 25,
+      name: 'pikachu',
+      types: const [PokemonType(id: 13, name: 'electric', slot: 1)],
+      updatedAt: date,
+    ),
+    height: 4,
+    weight: 60,
+    stats: const PokemonStats(
+      hp: 35,
+      attack: 55,
+      defense: 40,
+      specialAttack: 50,
+      specialDefense: 50,
+      speed: 90,
+    ),
+    species: PokemonSpeciesInfo(
+      id: 25,
+      name: 'pikachu',
+      isLegendary: false,
+      isMythical: false,
+      isBaby: false,
+      updatedAt: date,
+      eggGroups: const [],
+    ),
+    updatedAt: date,
+    abilities: const [],
+    evolutions: const [],
+    variants: const [],
+    moves: const [],
+    matchups: const [],
+  );
+}
+
+void main() {
+  group('Controlador Offline First del detalle', () {
+    late _FakeRepository repository;
+    late PokemonDetailController controller;
+
+    setUp(() {
+      repository = _FakeRepository();
+
+      controller = PokemonDetailController(
+        repository: repository,
+        pokemonId: 25,
+      );
+    });
+
+    tearDown(() async {
+      controller.dispose();
+
+      await repository.changes.close();
+    });
+
+    test('Espera datos locales y presenta el estado vacio', () async {
+      controller.start();
+      controller.start();
+
+      expect(controller.phase, PokemonDetailPhase.loading);
+      expect(repository.reads, 1);
+      expect(repository.refreshes, 1);
+
+      repository.changes.add(null);
+
+      expect(controller.phase, PokemonDetailPhase.loading);
+
+      final operation = controller.refresh();
+
+      repository.pending.complete();
+
+      await operation;
+
+      expect(controller.phase, PokemonDetailPhase.empty);
+    });
+
+    test('Conserva detalle local cuando falla la red', () async {
+      controller.start();
+
+      repository.changes.add(_detail());
+
+      expect(controller.phase, PokemonDetailPhase.ready);
+      expect(controller.detail?.stats.total, 320);
+      expect(controller.isRefreshing, isTrue);
+
+      final operation = controller.refresh();
+
+      repository.pending.completeError(const NetworkFailure());
+
+      await operation;
+
+      expect(controller.phase, PokemonDetailPhase.ready);
+      expect(controller.hasRemoteError, isTrue);
+      expect(controller.isRefreshing, isFalse);
+      expect(controller.detail?.pokemon.name, 'pikachu');
+    });
+
+    test('Deduplica actualizaciones y permite reintentar', () async {
+      controller.start();
+
+      repository.changes.add(null);
+
+      final first = controller.refresh();
+      final second = controller.refresh();
+
+      expect(identical(first, second), isTrue);
+      expect(repository.refreshes, 1);
+
+      repository.pending.completeError(const NetworkFailure());
+
+      await first;
+
+      expect(controller.phase, PokemonDetailPhase.error);
+
+      repository.pending = Completer<void>();
+
+      final retry = controller.refresh();
+
+      expect(repository.refreshes, 2);
+      expect(controller.hasRemoteError, isFalse);
+
+      repository.changes.add(_detail());
+      repository.pending.complete();
+
+      await retry;
+
+      expect(controller.phase, PokemonDetailPhase.ready);
+      expect(controller.detail?.id, 25);
+    });
+
+    test('Distingue errores locales de errores remotos', () async {
+      controller.start();
+
+      repository.changes.addError(StateError('Error local simulado'));
+
+      expect(controller.hasLocalError, isTrue);
+      expect(controller.hasRemoteError, isFalse);
+      expect(controller.phase, PokemonDetailPhase.error);
+
+      repository.changes.add(_detail());
+
+      final operation = controller.refresh();
+
+      repository.pending.complete();
+
+      await operation;
+
+      expect(controller.hasLocalError, isFalse);
+      expect(controller.phase, PokemonDetailPhase.ready);
+    });
+  });
+
+  test('Cerrar el controlador durante una actualizacion es seguro', () async {
+    final repository = _FakeRepository();
+
+    final controller = PokemonDetailController(
+      repository: repository,
+      pokemonId: 25,
+    );
+
+    var notifications = 0;
+
+    controller.addListener(() {
+      notifications++;
+    });
+
+    controller.start();
+
+    final operation = controller.refresh();
+    final before = notifications;
+
+    controller.dispose();
+
+    repository.pending.completeError(const NetworkFailure());
+
+    await operation;
+
+    expect(notifications, before);
+
+    await repository.changes.close();
+  });
+
+  testWidgets('La pantalla conserva el detalle visible ante un fallo remoto', (
+    tester,
+  ) async {
+    final repository = _FakeRepository();
+
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PokemonDetailPage(
+          pokemonId: 25,
+          pokemonName: 'pikachu',
+          repository: repository,
+        ),
+      ),
+    );
+
+    expect(find.text('Cargando detalle Pokemon...'), findsOneWidget);
+
+    repository.changes.add(_detail());
+
+    await tester.pump();
+
+    expect(find.text('#0025'), findsOneWidget);
+    expect(find.text('electric'), findsOneWidget);
+
+    expect(find.text('Actualizando detalle...'), findsOneWidget);
+
+    repository.pending.completeError(const NetworkFailure());
+
+    await tester.pump();
+
+    expect(find.text('#0025'), findsOneWidget);
+
+    expect(
+      find.text(
+        'No se pudo actualizar. '
+        'Se muestran los datos guardados.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('La pantalla permite recuperar un detalle sin cache', (
+    tester,
+  ) async {
+    final repository = _FakeRepository();
+
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PokemonDetailPage(
+          pokemonId: 25,
+          pokemonName: 'pikachu',
+          repository: repository,
+        ),
+      ),
+    );
+
+    repository.changes.add(null);
+
+    repository.pending.completeError(const NetworkFailure());
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('No se pudo cargar el detalle'), findsOneWidget);
+
+    repository.pending = Completer<void>();
+
+    await tester.tap(find.text('Reintentar'));
+
+    await tester.pump();
+
+    expect(repository.refreshes, 2);
+
+    repository.changes.add(_detail());
+    repository.pending.complete();
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('#0025'), findsOneWidget);
+    expect(find.text('electric'), findsOneWidget);
+
+    expect(find.text('No se pudo cargar el detalle'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
