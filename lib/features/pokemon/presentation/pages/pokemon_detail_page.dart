@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/entities/pokemon_detail.dart';
 import '../../domain/repositories/pokemon_detail_repository.dart';
 import '../controllers/pokemon_detail_controller.dart';
+import '../widgets/pokemon_identity_card.dart';
 
 class PokemonDetailPage extends StatefulWidget {
   final int pokemonId;
@@ -141,7 +142,6 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   }
 
   Widget _buildContent(BuildContext context, PokemonDetail detail) {
-    final pokemon = detail.pokemon;
     final updated = detail.updatedAt.toLocal();
     final localizations = MaterialLocalizations.of(context);
 
@@ -187,31 +187,16 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
               ),
             ),
 
+          PokemonIdentityCard(key: ValueKey(detail.id), detail: detail),
+
+          const SizedBox(height: 12),
+
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '#${pokemon.nationalDexNumber.toString().padLeft(4, '0')}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    pokemon.name.toUpperCase(),
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final type in pokemon.types)
-                        Chip(label: Text(type.name)),
-                    ],
-                  ),
-                  const Divider(height: 32),
                   const Row(
                     children: [
                       Icon(Icons.storage, size: 18),

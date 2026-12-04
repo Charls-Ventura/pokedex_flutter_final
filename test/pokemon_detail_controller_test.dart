@@ -272,7 +272,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('#0025'), findsOneWidget);
-    expect(find.text('electric'), findsOneWidget);
+    expect(find.text('El\u00e9ctrico'), findsOneWidget);
 
     expect(find.text('Actualizando detalle...'), findsOneWidget);
 
@@ -332,7 +332,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('#0025'), findsOneWidget);
-    expect(find.text('electric'), findsOneWidget);
+    expect(find.text('El\u00e9ctrico'), findsOneWidget);
 
     expect(find.text('No se pudo cargar el detalle'), findsNothing);
 
