@@ -16,6 +16,7 @@ class PokemonDetailRepositoryImpl implements PokemonDetailRepository {
   final PokemonDetailLocalDataSource local;
   final FetchPokemonDetailSnapshot fetchSnapshot;
   final SyncCoordinator? coordinator;
+  final void Function(bool isBusy)? onBusyChanged;
 
   final Map<int, Future<void>> _inFlight = {};
 
@@ -24,6 +25,7 @@ class PokemonDetailRepositoryImpl implements PokemonDetailRepository {
     required this.local,
     required this.fetchSnapshot,
     this.coordinator,
+    this.onBusyChanged,
   });
 
   @override
@@ -43,13 +45,42 @@ class PokemonDetailRepositoryImpl implements PokemonDetailRepository {
       return existing;
     }
 
+    final wasBusy = isBusy;
+
     final operation = _refresh(pokemonId).whenComplete(() {
       _inFlight.remove(pokemonId);
+
+      if (!isBusy) {
+        onBusyChanged?.call(false);
+      }
     });
 
     _inFlight[pokemonId] = operation;
 
+    if (!wasBusy) {
+      onBusyChanged?.call(true);
+    }
+
     return operation;
+  }
+
+  bool get isBusy => _inFlight.isNotEmpty;
+
+  Future<void> waitForIdle() async {
+    while (_inFlight.isNotEmpty) {
+      final pending = _inFlight.values.toList();
+
+      await Future.wait(
+        pending.map((operation) async {
+          try {
+            await operation;
+          } catch (_) {
+            // El solicitante original recibe el fallo.
+            // El cierre de recursos debe continuar.
+          }
+        }),
+      );
+    }
   }
 
   Future<void> _refresh(int pokemonId) async {

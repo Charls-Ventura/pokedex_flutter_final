@@ -1,7 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:pokedex_flutter/core/sync/automatic_sync_service.dart';
+import 'package:pokedex_flutter/core/sync/sync_metadata.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
+import 'package:pokedex_flutter/features/pokemon/presentation/pages/catalog_page.dart';
 
 import 'package:pokedex_flutter/core/errors/failures.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
@@ -75,6 +80,25 @@ PokemonDetail _detail() {
     moves: const [],
     matchups: const [],
   );
+}
+
+class _FakeCatalogRepository implements PokemonRepository {
+  final Pokemon pokemon;
+
+  _FakeCatalogRepository(this.pokemon);
+
+  @override
+  Stream<List<Pokemon>> watchCatalog({
+    required int limit,
+    required int offset,
+  }) {
+    return Stream.value([pokemon]);
+  }
+
+  @override
+  Stream<Pokemon?> watchById(int id) {
+    return Stream.value(id == pokemon.id ? pokemon : null);
+  }
 }
 
 void main() {
@@ -311,6 +335,72 @@ void main() {
     expect(find.text('electric'), findsOneWidget);
 
     expect(find.text('No se pudo cargar el detalle'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Navega desde el catalogo al detalle y regresa', (tester) async {
+    final repository = _FakeRepository();
+
+    final catalogRepository = _FakeCatalogRepository(_detail().pokemon);
+
+    final automaticSync = AutomaticSyncService(
+      readPagination: () async => null,
+      refreshStoredCatalog: () {
+        throw StateError('No debe sincronizar el catalogo.');
+      },
+      syncNextPage: () {
+        throw StateError('No debe descargar otra pagina.');
+      },
+      networkChanges: const Stream<bool>.empty(),
+    );
+
+    addTearDown(repository.changes.close);
+    addTearDown(automaticSync.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CatalogPage(
+          repository: catalogRepository,
+          detailRepository: repository,
+          automaticSync: automaticSync,
+          paginationStream: Stream<SyncMetadata?>.value(null),
+          refreshStream: Stream<SyncMetadata?>.value(null),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CatalogPage), findsOneWidget);
+    expect(find.text('PIKACHU'), findsOneWidget);
+    expect(repository.refreshes, 0);
+
+    await tester.tap(find.text('PIKACHU'));
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(PokemonDetailPage), findsOneWidget);
+
+    expect(repository.reads, 1);
+    expect(repository.refreshes, 1);
+
+    repository.changes.add(_detail());
+    repository.pending.complete();
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('#0025'), findsOneWidget);
+
+    expect(find.text('Datos almacenados localmente'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PokemonDetailPage), findsNothing);
+    expect(find.byType(CatalogPage), findsOneWidget);
+    expect(find.text('PIKACHU'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/pokemon_detail.dart';
 import '../../domain/repositories/pokemon_detail_repository.dart';

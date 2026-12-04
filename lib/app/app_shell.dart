@@ -10,6 +10,7 @@ class AppShell extends StatelessWidget {
 
   final ApiHealthService healthService;
   final AutomaticSyncService automaticSync;
+  final Stream<bool>? detailBusyChanges;
 
   final Stream<SyncMetadata?> paginationStream;
   final Stream<SyncMetadata?> refreshStream;
@@ -19,6 +20,7 @@ class AppShell extends StatelessWidget {
     required this.child,
     required this.healthService,
     required this.automaticSync,
+    this.detailBusyChanges,
     required this.paginationStream,
     required this.refreshStream,
   });
@@ -39,6 +41,16 @@ class AppShell extends StatelessWidget {
   }
 
   Widget _buildConnectivityHeader() {
+    return StreamBuilder<bool>(
+      stream: detailBusyChanges,
+      initialData: false,
+      builder: (context, detailBusySnapshot) {
+        return _buildCatalogHeader(detailBusySnapshot.data ?? false);
+      },
+    );
+  }
+
+  Widget _buildCatalogHeader(bool detailBusy) {
     return StreamBuilder<ApiHealthResult>(
       stream: healthService.changes,
       initialData: healthService.current,
@@ -55,7 +67,7 @@ class AppShell extends StatelessWidget {
                   builder: (context, refreshSnapshot) {
                     return ConnectivityIndicator(
                       health: healthSnapshot.data ?? healthService.current,
-                      isSyncing: busySnapshot.data ?? false,
+                      isSyncing: (busySnapshot.data ?? false) || detailBusy,
                       pagination: paginationSnapshot.data,
                       refresh: refreshSnapshot.data,
                     );
