@@ -4,6 +4,8 @@ import '../../domain/entities/pokemon_detail.dart';
 import '../../domain/repositories/pokemon_detail_repository.dart';
 import '../controllers/pokemon_detail_controller.dart';
 import '../widgets/pokemon_identity_card.dart';
+import '../widgets/pokemon_stats_card.dart';
+import '../widgets/pokemon_abilities_card.dart';
 
 class PokemonDetailPage extends StatefulWidget {
   final int pokemonId;
@@ -213,6 +215,14 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
               ),
             ),
           ),
+
+          const SizedBox(height: 12),
+
+          PokemonStatsCard(stats: detail.stats),
+
+          const SizedBox(height: 12),
+
+          PokemonAbilitiesCard(abilities: detail.abilities),
         ],
       ),
     );
