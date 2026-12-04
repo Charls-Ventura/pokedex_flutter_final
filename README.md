@@ -279,3 +279,15 @@ y verificadas por los integrantes del equipo.
 
 La responsabilidad sobre el código y su defensa técnica
 corresponde a los integrantes del proyecto.
+
+
+## Fase 4 - Modelo de datos y persistencia
+
+- SQLite version 4 con 20 tablas.
+- Detalle Pokemon mediante GraphQL.
+- Persistencia transaccional y lectura reactiva.
+- Evoluciones, habilidades, estadisticas, variantes y movimientos.
+- Calculo de efectividad de los 18 tipos convencionales.
+- 147 pruebas automatizadas aprobadas.
+
+[Documentacion tecnica de la fase 4](docs/fase-4-modelo-de-datos.md)
