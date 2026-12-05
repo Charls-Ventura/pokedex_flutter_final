@@ -56,6 +56,13 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
           appBar: AppBar(
             title: Text(widget.pokemonName.toUpperCase()),
             actions: [
+              TextButton(
+                key: const ValueKey('open-pokemon-moves'),
+                onPressed: _controller.detail == null
+                    ? null
+                    : () => _openMoves(context),
+                child: const Text('Ataques'),
+              ),
               IconButton(
                 tooltip: 'Actualizar detalle',
                 onPressed: _controller.isRefreshing
@@ -68,6 +75,44 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
           body: SafeArea(child: _buildBody(context)),
         );
       },
+    );
+  }
+
+  void _openMoves(BuildContext context) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) {
+          return AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              final detail = _controller.detail;
+
+              return Scaffold(
+                appBar: AppBar(
+                  title: Text(
+                    'Ataques de ${formatPokemonName(widget.pokemonName)}',
+                  ),
+                ),
+                body: SafeArea(
+                  child: detail == null
+                      ? const Center(
+                          child: Text('No hay datos locales disponibles.'),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            PokemonMovesCard(
+                              key: ValueKey('dedicated-moves-${detail.id}'),
+                              detail: detail,
+                            ),
+                          ],
+                        ),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -228,14 +273,16 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
 
           const SizedBox(height: 12),
 
+          PokemonMovesCard(key: ValueKey('moves-${detail.id}'), detail: detail),
+
+          const SizedBox(height: 12),
+
           PokemonEvolutionCard(
             species: detail.species,
             evolutions: detail.evolutions,
           ),
 
           const SizedBox(height: 12),
-
-          PokemonMovesCard(key: ValueKey('moves-${detail.id}'), detail: detail),
         ],
       ),
     );

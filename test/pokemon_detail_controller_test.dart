@@ -43,7 +43,7 @@ class _FakeRepository implements PokemonDetailRepository {
   }
 }
 
-PokemonDetail _detail() {
+PokemonDetail _detail({List<PokemonMove> moves = const []}) {
   final date = DateTime.utc(2026, 12, 4);
 
   return PokemonDetail(
@@ -77,7 +77,7 @@ PokemonDetail _detail() {
     abilities: const [],
     evolutions: const [],
     variants: const [],
-    moves: const [],
+    moves: moves,
     matchups: const [],
   );
 }
@@ -401,6 +401,72 @@ void main() {
     expect(find.byType(PokemonDetailPage), findsNothing);
     expect(find.byType(CatalogPage), findsOneWidget);
     expect(find.text('PIKACHU'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Abre ataques desde el detalle offline', (tester) async {
+    final repository = _FakeRepository();
+
+    addTearDown(repository.changes.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PokemonDetailPage(
+          pokemonId: 25,
+          pokemonName: 'pikachu',
+          repository: repository,
+        ),
+      ),
+    );
+
+    repository.changes.add(
+      _detail(
+        moves: const [
+          PokemonMove(
+            id: 84,
+            name: 'thunder-shock',
+            versionGroup: PokemonVersionGroup(
+              id: 25,
+              name: 'scarlet-violet',
+              sortOrder: 25,
+            ),
+            learnMethodId: 1,
+            learnMethod: 'level-up',
+            levelLearned: 1,
+            power: 40,
+            accuracy: 100,
+            pp: 30,
+          ),
+        ],
+      ),
+    );
+
+    repository.pending.completeError(const NetworkFailure());
+
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('open-pokemon-moves')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('open-pokemon-moves')));
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ataques de Pikachu'), findsOneWidget);
+
+    expect(find.text('Thunder Shock'), findsOneWidget);
+
+    expect(find.text('Poder: 40'), findsOneWidget);
+
+    expect(repository.refreshes, 1);
+    expect(repository.reads, 1);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PokemonDetailPage), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
