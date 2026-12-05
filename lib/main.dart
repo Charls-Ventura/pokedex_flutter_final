@@ -4,6 +4,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_shell.dart';
+import 'features/favorites/data/local/favorite_local_data_source.dart';
+import 'features/favorites/data/repositories/favorite_local_repository.dart';
 import 'core/database/app_database.dart';
 import 'core/network/api_health_service.dart';
 import 'core/network/graphql_client.dart';
@@ -40,6 +42,7 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
   late final GraphqlClient graphqlClient;
 
   late final PokemonLocalRepository pokemonRepository;
+  late final FavoriteLocalRepository favoriteRepository;
   late final PokemonDetailRepositoryImpl pokemonDetailRepository;
 
   final detailBusyChanges = StreamController<bool>.broadcast();
@@ -61,6 +64,10 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     database = AppDatabase();
+
+    favoriteRepository = FavoriteLocalRepository(
+      FavoriteLocalDataSource(database),
+    );
 
     final local = PokemonLocalDataSource(database);
 
@@ -225,6 +232,7 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
       home: CatalogPage(
         repository: pokemonRepository,
         detailRepository: pokemonDetailRepository,
+        favoriteRepository: favoriteRepository,
         automaticSync: automaticSync,
         paginationStream: paginationStream,
         refreshStream: refreshStream,

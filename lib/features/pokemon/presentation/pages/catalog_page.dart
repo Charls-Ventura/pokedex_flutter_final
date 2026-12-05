@@ -9,9 +9,12 @@ import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_det
 
 import 'pokemon_detail_page.dart';
 
+import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_repository.dart';
+
 class CatalogPage extends StatefulWidget {
   final PokemonRepository repository;
   final PokemonDetailRepository? detailRepository;
+  final FavoriteRepository? favoriteRepository;
   final AutomaticSyncService automaticSync;
 
   final Stream<SyncMetadata?> paginationStream;
@@ -21,6 +24,7 @@ class CatalogPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.detailRepository,
+    this.favoriteRepository,
     required this.automaticSync,
     required this.paginationStream,
     required this.refreshStream,
@@ -205,6 +209,7 @@ class _CatalogPageState extends State<CatalogPage> {
                       pokemonId: pokemon.id,
                       pokemonName: pokemon.name,
                       repository: detailRepository,
+                      favoriteRepository: widget.favoriteRepository,
                     ),
                   ),
                 );

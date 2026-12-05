@@ -393,7 +393,26 @@ void main() {
 
     expect(find.text('#0025'), findsOneWidget);
 
-    expect(find.text('Datos almacenados localmente'), findsOneWidget);
+    final localData = find.text('Datos almacenados localmente');
+
+    final detailScrollable = find
+        .descendant(
+          of: find.byType(PokemonDetailPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+    await tester.scrollUntilVisible(
+      localData,
+      200,
+      scrollable: detailScrollable,
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(localData, findsOneWidget);
+    expect(repository.reads, 1);
+    expect(repository.refreshes, 1);
 
     await tester.pageBack();
     await tester.pumpAndSettle();

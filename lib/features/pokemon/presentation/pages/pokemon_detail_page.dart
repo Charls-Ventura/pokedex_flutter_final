@@ -10,17 +10,22 @@ import '../widgets/pokemon_evolution_card.dart';
 import '../widgets/pokemon_moves_card.dart';
 import '../widgets/pokemon_matchups_card.dart';
 import '../widgets/pokemon_variants_card.dart';
+import '../widgets/pokemon_actions_card.dart';
+
+import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_repository.dart';
 
 class PokemonDetailPage extends StatefulWidget {
   final int pokemonId;
   final String pokemonName;
   final PokemonDetailRepository repository;
+  final FavoriteRepository? favoriteRepository;
 
   const PokemonDetailPage({
     super.key,
     required this.pokemonId,
     required this.pokemonName,
     required this.repository,
+    this.favoriteRepository,
   });
 
   @override
@@ -242,6 +247,15 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
 
           const SizedBox(height: 12),
 
+          PokemonActionsCard(
+            key: ValueKey('actions-${detail.id}'),
+            detail: detail,
+            favoriteRepository: widget.favoriteRepository,
+            onOpenGames: () => _openMoves(context),
+          ),
+
+          const SizedBox(height: 12),
+
           PokemonVariantsCard(
             key: ValueKey('variants-${detail.id}'),
             detail: detail,
@@ -252,6 +266,7 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
                     pokemonId: variant.pokemonId,
                     pokemonName: variant.name,
                     repository: widget.repository,
+                    favoriteRepository: widget.favoriteRepository,
                   ),
                 ),
               );
