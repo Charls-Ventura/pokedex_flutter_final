@@ -931,4 +931,66 @@ void main() {
       },
     );
   });
+
+  test(
+    'Actividad de sincronizacion del detalle con solicitudes simultaneas',
+    () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+
+      addTearDown(db.close);
+
+      final first = Completer<PokemonDetailSnapshot>();
+      final second = Completer<PokemonDetailSnapshot>();
+
+      final activity = <bool>[];
+
+      final repository = PokemonDetailRepositoryImpl(
+        reader: PokemonDetailReader(db),
+        local: PokemonDetailLocalDataSource(db),
+        fetchSnapshot: (id) {
+          return id == 25 ? first.future : second.future;
+        },
+        onBusyChanged: activity.add,
+      );
+
+      expect(repository.isBusy, isFalse);
+
+      final firstOperation = repository.refreshById(25);
+
+      final duplicate = repository.refreshById(25);
+
+      expect(identical(firstOperation, duplicate), isTrue);
+
+      final secondOperation = repository.refreshById(26);
+
+      final expectedFailure = expectLater(
+        secondOperation,
+        throwsA(isA<NetworkFailure>()),
+      );
+
+      expect(repository.isBusy, isTrue);
+      expect(activity, [true]);
+
+      second.completeError(const NetworkFailure());
+
+      await expectedFailure;
+
+      expect(repository.isBusy, isTrue);
+      expect(activity, [true]);
+
+      final idle = repository.waitForIdle();
+
+      first.complete(_snapshot());
+
+      await firstOperation;
+      await idle;
+
+      expect(repository.isBusy, isFalse);
+      expect(activity, [true, false]);
+
+      final detail = await repository.watchById(25).first;
+
+      expect(detail?.id, 25);
+    },
+  );
 }

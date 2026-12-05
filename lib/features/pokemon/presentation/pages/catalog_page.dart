@@ -5,9 +5,16 @@ import 'package:pokedex_flutter/core/sync/automatic_sync_service.dart';
 import 'package:pokedex_flutter/core/sync/sync_metadata.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_detail_repository.dart';
+
+import 'pokemon_detail_page.dart';
+
+import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_repository.dart';
 
 class CatalogPage extends StatefulWidget {
   final PokemonRepository repository;
+  final PokemonDetailRepository? detailRepository;
+  final FavoriteRepository? favoriteRepository;
   final AutomaticSyncService automaticSync;
 
   final Stream<SyncMetadata?> paginationStream;
@@ -16,6 +23,8 @@ class CatalogPage extends StatefulWidget {
   const CatalogPage({
     super.key,
     required this.repository,
+    this.detailRepository,
+    this.favoriteRepository,
     required this.automaticSync,
     required this.paginationStream,
     required this.refreshStream,
@@ -186,10 +195,25 @@ class _CatalogPageState extends State<CatalogPage> {
 
   Widget _buildPokemonCard(Pokemon pokemon) {
     final imageUrl = pokemon.artworkUrl ?? pokemon.spriteUrl;
+    final detailRepository = widget.detailRepository;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       child: ListTile(
+        onTap: detailRepository == null
+            ? null
+            : () {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PokemonDetailPage(
+                      pokemonId: pokemon.id,
+                      pokemonName: pokemon.name,
+                      repository: detailRepository,
+                      favoriteRepository: widget.favoriteRepository,
+                    ),
+                  ),
+                );
+              },
         leading: SizedBox(
           width: 64,
           height: 64,

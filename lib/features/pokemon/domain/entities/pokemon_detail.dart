@@ -228,7 +228,7 @@ class PokemonVariant {
 
   bool get hasShiny =>
       (shinySpriteUrl?.isNotEmpty ?? false) ||
-      (shinyArtworkUrl?.isNotEmpty ?? false);
+          (shinyArtworkUrl?.isNotEmpty ?? false);
 }
 
 // ============================================================
@@ -329,10 +329,10 @@ class PokemonDetail {
     this.shinySpriteUrl,
     this.shinyArtworkUrl,
   }) : abilities = List.unmodifiable(abilities),
-       evolutions = List.unmodifiable(evolutions),
-       variants = List.unmodifiable(variants),
-       moves = List.unmodifiable(moves),
-       matchups = List.unmodifiable(matchups);
+        evolutions = List.unmodifiable(evolutions),
+        variants = List.unmodifiable(variants),
+        moves = List.unmodifiable(moves),
+        matchups = List.unmodifiable(matchups);
 
   int get id => pokemon.id;
 
@@ -342,7 +342,7 @@ class PokemonDetail {
 
   bool get hasShiny =>
       (shinyArtworkUrl?.isNotEmpty ?? false) ||
-      (shinySpriteUrl?.isNotEmpty ?? false);
+          (shinySpriteUrl?.isNotEmpty ?? false);
 
   bool get hasEvolutions => evolutions.isNotEmpty;
 
@@ -378,10 +378,30 @@ class PokemonDetail {
     return List.unmodifiable(result);
   }
 
+  /// Version mas reciente que tenga movimientos por nivel.
+  ///
+  /// El metodo predeterminado es level-up; si la version mas reciente
+  /// solo tiene TM, tutor o huevo, la lista inicial quedaria vacia.
+  /// Si ninguna version tiene level-up, se usa la mas reciente.
   PokemonVersionGroup? get defaultVersionGroup {
     final groups = availableVersionGroups;
 
-    return groups.isEmpty ? null : groups.first;
+    if (groups.isEmpty) {
+      return null;
+    }
+
+    for (final group in groups) {
+      final hasLevelUp = moves.any(
+            (move) =>
+        move.versionGroup.id == group.id && move.learnMethod == 'level-up',
+      );
+
+      if (hasLevelUp) {
+        return group;
+      }
+    }
+
+    return groups.first;
   }
 
   /// Filtra exclusivamente la version y el metodo elegido.
