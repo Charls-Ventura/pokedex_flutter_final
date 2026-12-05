@@ -9,6 +9,7 @@ import '../widgets/pokemon_abilities_card.dart';
 import '../widgets/pokemon_evolution_card.dart';
 import '../widgets/pokemon_moves_card.dart';
 import '../widgets/pokemon_matchups_card.dart';
+import '../widgets/pokemon_variants_card.dart';
 
 class PokemonDetailPage extends StatefulWidget {
   final int pokemonId;
@@ -238,6 +239,24 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
             ),
 
           PokemonIdentityCard(key: ValueKey(detail.id), detail: detail),
+
+          const SizedBox(height: 12),
+
+          PokemonVariantsCard(
+            key: ValueKey('variants-${detail.id}'),
+            detail: detail,
+            onVariantSelected: (variant) {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (context) => PokemonDetailPage(
+                    pokemonId: variant.pokemonId,
+                    pokemonName: variant.name,
+                    repository: widget.repository,
+                  ),
+                ),
+              );
+            },
+          ),
 
           const SizedBox(height: 12),
 
