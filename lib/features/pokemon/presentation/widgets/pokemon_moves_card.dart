@@ -23,7 +23,8 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
   };
 
   int? _versionId;
-  String _method = 'level-up';
+  // null = seleccion automatica; un valor = eleccion explicita del usuario.
+  String? _method;
   MoveSort _sort = MoveSort.level;
   int _page = 0;
 
@@ -33,7 +34,7 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
 
     if (oldWidget.detail.id != widget.detail.id) {
       _versionId = null;
-      _method = 'level-up';
+      _method = null;
       _sort = MoveSort.level;
       _page = 0;
     }
@@ -49,13 +50,32 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
         ? _versionId
         : detail.defaultVersionGroup?.id;
 
+    // Metodos que realmente existen en la version elegida.
+    final versionMethods = <String>{
+      if (selectedVersion != null)
+        for (final move in detail.moves)
+          if (move.versionGroup.id == selectedVersion) move.learnMethod,
+    };
+
+    // Sin eleccion del usuario: level-up si existe; si no, el primer
+    // metodo disponible en la version. Una eleccion explicita se respeta.
+    final activeMethod =
+        _method ??
+            (versionMethods.isEmpty || versionMethods.contains('level-up')
+                ? 'level-up'
+                : versionMethods.first);
+
+    final extraMethods = versionMethods
+        .where((method) => !methods.containsKey(method))
+        .toList();
+
     final moves = selectedVersion == null
         ? <PokemonMove>[]
         : detail.filterMoves(
-            versionGroupId: selectedVersion,
-            method: _method,
-            sort: _sort,
-          );
+      versionGroupId: selectedVersion,
+      method: activeMethod,
+      sort: _sort,
+    );
 
     final totalPages = moves.isEmpty ? 1 : (moves.length / pageSize).ceil();
 
@@ -118,10 +138,22 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
                   for (final method in methods.entries)
                     ChoiceChip(
                       label: Text(method.value),
-                      selected: _method == method.key,
+                      selected: activeMethod == method.key,
                       onSelected: (_) {
                         setState(() {
                           _method = method.key;
+                          _page = 0;
+                        });
+                      },
+                    ),
+
+                  for (final method in extraMethods)
+                    ChoiceChip(
+                      label: Text(formatPokemonName(method)),
+                      selected: activeMethod == method,
+                      onSelected: (_) {
+                        setState(() {
+                          _method = method;
                           _page = 0;
                         });
                       },
@@ -177,10 +209,10 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
                       onPressed: currentPage == 0
                           ? null
                           : () {
-                              setState(() {
-                                _page = currentPage - 1;
-                              });
-                            },
+                        setState(() {
+                          _page = currentPage - 1;
+                        });
+                      },
                       icon: const Icon(Icons.chevron_left),
                     ),
 
@@ -197,10 +229,10 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
                       onPressed: currentPage + 1 >= totalPages
                           ? null
                           : () {
-                              setState(() {
-                                _page = currentPage + 1;
-                              });
-                            },
+                        setState(() {
+                          _page = currentPage + 1;
+                        });
+                      },
                       icon: const Icon(Icons.chevron_right),
                     ),
                   ],
@@ -238,7 +270,7 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
     return Container(
       key: ValueKey(
         'move-${move.id}-${move.versionGroup.id}-'
-        '${move.learnMethodId}-${move.levelLearned}',
+            '${move.learnMethodId}-${move.levelLearned}',
       ),
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
