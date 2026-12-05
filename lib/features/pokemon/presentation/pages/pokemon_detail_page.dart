@@ -8,6 +8,7 @@ import '../widgets/pokemon_stats_card.dart';
 import '../widgets/pokemon_abilities_card.dart';
 import '../widgets/pokemon_evolution_card.dart';
 import '../widgets/pokemon_moves_card.dart';
+import '../widgets/pokemon_matchups_card.dart';
 
 class PokemonDetailPage extends StatefulWidget {
   final int pokemonId;
@@ -266,6 +267,14 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
           const SizedBox(height: 12),
 
           PokemonStatsCard(stats: detail.stats),
+
+          const SizedBox(height: 12),
+
+          PokemonMatchupsCard(detail: detail),
+
+          const SizedBox(height: 12),
+
+          PokemonMetadataCard(detail: detail),
 
           const SizedBox(height: 12),
 
