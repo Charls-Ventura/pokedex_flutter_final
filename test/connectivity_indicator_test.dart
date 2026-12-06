@@ -38,6 +38,10 @@ http.Response _healthyResponse() {
   );
 }
 
+// --------------------------------------------------
+// UTILIDADES DE PRUEBA
+// --------------------------------------------------
+
 Future<void> _pumpIndicator(
   WidgetTester tester, {
   required ApiHealthResult health,
@@ -75,15 +79,47 @@ Future<void> _pumpIndicator(
   await tester.pump();
 }
 
+/// Abre la barra de conectividad.
+///
+/// Utilizamos pump con duración fija porque
+/// un indicador de sincronización indeterminado
+/// podría impedir que pumpAndSettle termine.
+Future<void> _expandIndicator(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('connectivity-toggle')));
+
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+/// Cierra nuevamente la barra.
+Future<void> _collapseIndicator(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('connectivity-toggle')));
+
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+// --------------------------------------------------
+// PRUEBAS DEL INDICADOR GLOBAL
+// --------------------------------------------------
+
 void main() {
   group('Indicador global', () {
     testWidgets('Muestra Online y el origen local', (tester) async {
       await _pumpIndicator(tester, health: _online);
 
+      // Datos visibles en modo compacto.
       expect(find.text('Online'), findsOneWidget);
+
       expect(find.byIcon(Icons.wifi), findsOneWidget);
 
       expect(find.text('Origen: datos locales'), findsOneWidget);
+
+      // Los detalles deben comenzar ocultos.
+      expect(find.text('Sin sincronización exitosa'), findsNothing);
+
+      // Expandimos para verificar la información.
+      await _expandIndicator(tester);
 
       expect(find.text('Sin sincronización exitosa'), findsOneWidget);
     });
@@ -92,7 +128,10 @@ void main() {
       await _pumpIndicator(tester, health: _offline);
 
       expect(find.text('Offline'), findsOneWidget);
+
       expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+
+      expect(find.text('Origen: datos locales'), findsOneWidget);
     });
 
     testWidgets('No confunde una API caída con Online', (tester) async {
@@ -110,6 +149,10 @@ void main() {
 
       expect(find.text('Sincronizando'), findsOneWidget);
 
+      // El mensaje detallado aparece
+      // al expandir el indicador.
+      await _expandIndicator(tester);
+
       expect(find.text('Online · Puedes seguir navegando'), findsOneWidget);
 
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
@@ -120,11 +163,17 @@ void main() {
     ) async {
       await _pumpIndicator(tester, health: _offline, isSyncing: true);
 
+      // Aunque exista una sincronización,
+      // Offline debe mantenerse visible.
       expect(find.text('Offline'), findsOneWidget);
+
+      expect(find.text('Online'), findsNothing);
+
+      await _expandIndicator(tester);
 
       expect(find.text('Actualización en curso'), findsOneWidget);
 
-      expect(find.text('Online'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
     });
 
     testWidgets('Utiliza la fecha exitosa más reciente', (tester) async {
@@ -147,12 +196,45 @@ void main() {
         refresh: newer,
       );
 
+      await _expandIndicator(tester);
+
       expect(
         find.text('Última sincronización: 03/12/2026 09:30'),
         findsOneWidget,
       );
 
       expect(find.text('Actualización pendiente'), findsOneWidget);
+    });
+
+    // NUEVA PRUEBA
+    testWidgets('Se expande y se contrae correctamente', (tester) async {
+      await _pumpIndicator(tester, health: _online);
+
+      // Estado inicial: compacto.
+      expect(find.byKey(const ValueKey('connectivity-toggle')), findsOneWidget);
+
+      expect(find.byKey(const ValueKey('connectivity-details')), findsNothing);
+
+      expect(find.text('Origen: datos locales'), findsOneWidget);
+
+      // Abrimos.
+      await _expandIndicator(tester);
+
+      expect(
+        find.byKey(const ValueKey('connectivity-details')),
+        findsOneWidget,
+      );
+
+      expect(find.text('Sin sincronización exitosa'), findsOneWidget);
+
+      // Cerramos.
+      await _collapseIndicator(tester);
+
+      expect(find.byKey(const ValueKey('connectivity-details')), findsNothing);
+
+      expect(find.text('Online'), findsOneWidget);
+
+      expect(find.text('Origen: datos locales'), findsOneWidget);
     });
 
     testWidgets('Es utilizable con escalado de texto al 200%', (tester) async {
@@ -179,11 +261,27 @@ void main() {
           ),
           findsOneWidget,
         );
+
+        // Verificamos también el contenido
+        // desplegado con texto al 200%.
+        await _expandIndicator(tester);
+
+        expect(tester.takeException(), isNull);
+
+        expect(find.text('Actualización en curso'), findsOneWidget);
       } finally {
         semantics.dispose();
       }
     });
   });
+
+  // --------------------------------------------------
+  // PRUEBAS DE DISPONIBILIDAD OBSERVABLE
+  // --------------------------------------------------
+  //
+  // Se conservan las pruebas originales
+  // de red, recuperación y sincronización.
+  // --------------------------------------------------
 
   group('Disponibilidad observable', () {
     test('Publica automáticamente resultados de disponibilidad', () async {
@@ -297,6 +395,7 @@ void main() {
       final recovered = await service.check();
 
       expect(recovered.isOnline, isTrue);
+
       expect(requests, 2);
     });
 
@@ -338,7 +437,6 @@ void main() {
       );
 
       hasNetwork = false;
-
       network.add(false);
 
       await offline.timeout(const Duration(seconds: 3));

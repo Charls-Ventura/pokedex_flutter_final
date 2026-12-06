@@ -12,6 +12,8 @@ import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_sea
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_filter_repository.dart';
 import 'package:pokedex_flutter/features/pokemon/presentation/pages/catalog_page.dart';
 
+import 'package:pokedex_flutter/features/trivia/presentation/pages/trivia_page.dart';
+
 class PokedexHomePage extends StatefulWidget {
   final PokemonRepository pokemonRepository;
   final PokemonSearchRepository searchRepository;
@@ -54,15 +56,10 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
       _selectedIndex = index;
     });
 
-    if (index >= 2) {
-      final name = switch (index) {
-        2 => 'Trivia',
-        3 => 'Logros',
-        4 => 'Ajustes',
-        _ => '',
-      };
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (index == 3 || index == 4) {
+      final name = index == 3 ? 'Logros' : 'Ajustes';
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -72,8 +69,6 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } else {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
     }
   }
 
@@ -84,7 +79,6 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
-          // 0 - Índice
           CatalogPage(
             repository: widget.pokemonRepository,
             searchRepository: widget.searchRepository,
@@ -96,24 +90,15 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
             refreshStream: widget.refreshStream,
           ),
 
-          // 1 - Favoritos
           FavoritesPage(
             favoriteRepository: widget.favoriteRepository,
             pokemonRepository: widget.pokemonRepository,
             detailRepository: widget.detailRepository,
           ),
 
-          // 2 - Trivia
-          const _ComingSoonPage(
-            title: 'TRIVIA POKÉMON',
-            description:
-                'Aquí podrás poner a prueba tus conocimientos '
-                'sobre Pokémon, responder preguntas y '
-                'conseguir puntuaciones.',
-            icon: Icons.emoji_events_outlined,
-          ),
+          // Trivia real, conectada al catálogo local.
+          TriviaPage(pokemonRepository: widget.pokemonRepository),
 
-          // 3 - Logros
           const _ComingSoonPage(
             title: 'LOGROS',
             description:
@@ -122,7 +107,6 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
             icon: Icons.military_tech_outlined,
           ),
 
-          // 4 - Ajustes
           const _ComingSoonPage(
             title: 'AJUSTES',
             description:
@@ -133,9 +117,6 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
         ],
       ),
 
-      // ---------------------------------------------
-      // NAVEGACIÓN INFERIOR ESTILO POKÉDEX
-      // ---------------------------------------------
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -241,10 +222,6 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
     );
   }
 }
-
-// --------------------------------------------------
-// PÁGINAS TEMPORALES PARA FUNCIONES FUTURAS
-// --------------------------------------------------
 
 class _ComingSoonPage extends StatelessWidget {
   final String title;
