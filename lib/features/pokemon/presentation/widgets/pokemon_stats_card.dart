@@ -17,41 +17,75 @@ class PokemonStatsCard extends StatelessWidget {
 
   const PokemonStatsCard({super.key, required this.stats});
 
+  static const _surface = Color(0xFF181B24);
+  static const _border = Color(0xFF343946);
+  static const _muted = Color(0xFFADB6C7);
+  static const _red = Color(0xFFE53935);
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Card(
+      margin: EdgeInsets.zero,
+      color: _surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: _border),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 17, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Estad\u00edsticas base',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Estadísticas base',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: _red.withValues(alpha: 0.45)),
+                  ),
+                  child: Text(
+                    'Total: ${stats.total}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
             ),
 
             const SizedBox(height: 8),
 
-            Text(
-              'Total: ${stats.total}',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.bold,
-              ),
+            const Text(
+              'Valores individuales del Pokémon',
+              style: TextStyle(color: _muted, fontSize: 11),
             ),
 
-            const Divider(height: 32),
+            const SizedBox(height: 18),
 
             _buildStat(
               context,
               label: 'HP',
               description: 'Puntos de salud',
               value: stats.hp,
-              color: const Color(0xFF388E3C),
+              color: const Color(0xFF49C66A),
             ),
 
             _buildStat(
@@ -59,7 +93,7 @@ class PokemonStatsCard extends StatelessWidget {
               label: 'Atk',
               description: 'Ataque',
               value: stats.attack,
-              color: const Color(0xFFD66A19),
+              color: const Color(0xFFFF914D),
             ),
 
             _buildStat(
@@ -67,7 +101,7 @@ class PokemonStatsCard extends StatelessWidget {
               label: 'Def',
               description: 'Defensa',
               value: stats.defense,
-              color: const Color(0xFFB38A16),
+              color: const Color(0xFFF1CA51),
             ),
 
             _buildStat(
@@ -75,7 +109,7 @@ class PokemonStatsCard extends StatelessWidget {
               label: 'SpA',
               description: 'Ataque especial',
               value: stats.specialAttack,
-              color: const Color(0xFF397CC2),
+              color: const Color(0xFF54A9F5),
             ),
 
             _buildStat(
@@ -83,7 +117,7 @@ class PokemonStatsCard extends StatelessWidget {
               label: 'SpD',
               description: 'Defensa especial',
               value: stats.specialDefense,
-              color: const Color(0xFF7951B3),
+              color: const Color(0xFFB18BEF),
             ),
 
             _buildStat(
@@ -91,12 +125,14 @@ class PokemonStatsCard extends StatelessWidget {
               label: 'Spe',
               description: 'Velocidad',
               value: stats.speed,
-              color: const Color(0xFFC64B7A),
+              color: const Color(0xFFED6FA7),
             ),
 
-            Text(
+            const SizedBox(height: 3),
+
+            const Text(
               'Porcentajes respecto a una escala de 0 a 255.',
-              style: theme.textTheme.bodySmall,
+              style: TextStyle(color: _muted, fontSize: 10),
             ),
           ],
         ),
@@ -112,7 +148,6 @@ class PokemonStatsCard extends StatelessWidget {
     required Color color,
   }) {
     final percentage = pokemonStatPercentage(value);
-    final theme = Theme.of(context);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -121,21 +156,44 @@ class PokemonStatsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
+              SizedBox(
+                width: 40,
                 child: Tooltip(
                   message: description,
                   child: Text(
                     label,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
               ),
 
-              Text('$value / $percentage%', style: theme.textTheme.bodyMedium),
+              Expanded(
+                child: Text(
+                  description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: _muted, fontSize: 11),
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              Text(
+                '$value / $percentage%',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ],
           ),
 
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
 
           Semantics(
             label: description,
@@ -145,9 +203,9 @@ class PokemonStatsCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: LinearProgressIndicator(
                 value: pokemonStatProgress(value),
-                minHeight: 9,
+                minHeight: 11,
                 color: color,
-                backgroundColor: color.withValues(alpha: 0.16),
+                backgroundColor: color.withValues(alpha: 0.13),
               ),
             ),
           ),

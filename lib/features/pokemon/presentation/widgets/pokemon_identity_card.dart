@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/pokemon_detail.dart';
+import 'pokemon_type_badge.dart' as type_badge;
 
 typedef PokemonImageLoader = Widget Function(
   BuildContext context,
@@ -17,52 +18,14 @@ String formatPokemonName(String value) {
       .join(' ');
 }
 
+// Mantenemos estas funciones públicas por compatibilidad
+// con otros componentes que ya puedan utilizarlas.
 String pokemonTypeLabel(String type) {
-  return switch (type.toLowerCase()) {
-    'normal' => 'Normal',
-    'fighting' => 'Lucha',
-    'flying' => 'Volador',
-    'poison' => 'Veneno',
-    'ground' => 'Tierra',
-    'rock' => 'Roca',
-    'bug' => 'Bicho',
-    'ghost' => 'Fantasma',
-    'steel' => 'Acero',
-    'fire' => 'Fuego',
-    'water' => 'Agua',
-    'grass' => 'Planta',
-    'electric' => 'El\u00e9ctrico',
-    'psychic' => 'Ps\u00edquico',
-    'ice' => 'Hielo',
-    'dragon' => 'Drag\u00f3n',
-    'dark' => 'Siniestro',
-    'fairy' => 'Hada',
-    _ => formatPokemonName(type),
-  };
+  return type_badge.pokemonTypeLabel(type);
 }
 
 Color pokemonTypeColor(String type) {
-  return switch (type.toLowerCase()) {
-    'normal' => const Color(0xFF66664C),
-    'fighting' => const Color(0xFFA52A2A),
-    'flying' => const Color(0xFF6455A5),
-    'poison' => const Color(0xFF82358D),
-    'ground' => const Color(0xFF87601C),
-    'rock' => const Color(0xFF776418),
-    'bug' => const Color(0xFF596C14),
-    'ghost' => const Color(0xFF594075),
-    'steel' => const Color(0xFF626773),
-    'fire' => const Color(0xFFA94A20),
-    'water' => const Color(0xFF285CA8),
-    'grass' => const Color(0xFF38752B),
-    'electric' => const Color(0xFF795C00),
-    'psychic' => const Color(0xFFAA2A59),
-    'ice' => const Color(0xFF256F78),
-    'dragon' => const Color(0xFF5733A6),
-    'dark' => const Color(0xFF524039),
-    'fairy' => const Color(0xFFA33F76),
-    _ => const Color(0xFF616161),
-  };
+  return type_badge.pokemonTypeColor(type);
 }
 
 List<String> pokemonArtworkUrls(PokemonDetail detail, {required bool shiny}) {
@@ -112,6 +75,11 @@ class PokemonIdentityCard extends StatefulWidget {
 }
 
 class _PokemonIdentityCardState extends State<PokemonIdentityCard> {
+  static const _surface = Color(0xFF161921);
+  static const _border = Color(0xFF343946);
+  static const _muted = Color(0xFFB4BDCA);
+  static const _red = Color(0xFFE53935);
+
   bool _showShiny = false;
 
   bool get _canShowShiny =>
@@ -132,9 +100,12 @@ class _PokemonIdentityCardState extends State<PokemonIdentityCard> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.catching_pokemon, size: 64),
+            Icon(Icons.catching_pokemon, size: 64, color: Colors.white54),
             SizedBox(height: 8),
-            Text('Imagen no disponible'),
+            Text(
+              'Imagen no disponible',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
           ],
         ),
       );
@@ -147,120 +118,228 @@ class _PokemonIdentityCardState extends State<PokemonIdentityCard> {
     });
   }
 
+  Widget _buildArtworkPanel(
+    BuildContext context,
+    List<String> urls,
+    Color typeColor,
+    String name,
+  ) {
+    return Container(
+      width: double.infinity,
+      height: 278,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: typeColor.withValues(alpha: 0.38)),
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.10),
+          radius: 0.85,
+          colors: [typeColor.withValues(alpha: 0.35), const Color(0xFF101218)],
+        ),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(
+            Icons.catching_pokemon,
+            size: 235,
+            color: Colors.white.withValues(alpha: 0.055),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            child: Center(
+              child: Semantics(
+                image: true,
+                label: _showShiny ? '$name shiny' : name,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 250,
+                  child: _buildArtwork(context, urls, 0),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 12,
+            left: 12,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'ARTWORK OFICIAL',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                ),
+              ),
+            ),
+          ),
+          if (_showShiny)
+            const Positioned(
+              top: 12,
+              right: 12,
+              child: Icon(
+                Icons.auto_awesome,
+                color: Color(0xFFF2C94C),
+                size: 24,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShinySelector() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        ChoiceChip(
+          label: const Text('Normal'),
+          selected: !_showShiny,
+          showCheckmark: false,
+          selectedColor: _red,
+          backgroundColor: const Color(0xFF252A35),
+          side: BorderSide(color: !_showShiny ? _red : _border),
+          labelStyle: TextStyle(
+            color: !_showShiny ? Colors.white : _muted,
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
+          ),
+          onSelected: (_) {
+            setState(() {
+              _showShiny = false;
+            });
+          },
+        ),
+        const SizedBox(width: 12),
+        ChoiceChip(
+          avatar: const Icon(
+            Icons.auto_awesome,
+            size: 17,
+            color: Color(0xFFF2C94C),
+          ),
+          label: const Text('Shiny'),
+          selected: _showShiny,
+          showCheckmark: false,
+          selectedColor: const Color(0xFF624E19),
+          backgroundColor: const Color(0xFF252A35),
+          side: BorderSide(
+            color: _showShiny ? const Color(0xFFF2C94C) : _border,
+          ),
+          labelStyle: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
+          ),
+          onSelected: _canShowShiny
+              ? (_) {
+                  setState(() {
+                    _showShiny = true;
+                  });
+                }
+              : null,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final detail = widget.detail;
     final pokemon = detail.pokemon;
-
-    final theme = Theme.of(context);
 
     final primaryType = pokemon.types.isEmpty
         ? 'normal'
         : pokemon.types.first.name;
 
     final typeColor = pokemonTypeColor(primaryType);
-
     final name = formatPokemonName(pokemon.name);
 
     final urls = pokemonArtworkUrls(detail, shiny: _showShiny);
 
     return Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      color: Color.alphaBlend(
-        typeColor.withValues(alpha: 0.10),
-        theme.colorScheme.surface,
+      color: _surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: _border),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '#${pokemon.nationalDexNumber.toString().padLeft(4, '0')}',
-              style: theme.textTheme.titleMedium,
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _red.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _red.withValues(alpha: 0.4)),
+                  ),
+                  child: Text(
+                    '#${pokemon.nationalDexNumber.toString().padLeft(4, '0')}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                const Icon(Icons.catching_pokemon, color: _red, size: 22),
+              ],
             ),
-            const SizedBox(height: 6),
-
+            const SizedBox(height: 12),
             Text(
               name,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 27,
+                fontWeight: FontWeight.w900,
+                height: 1.1,
               ),
             ),
-
             const SizedBox(height: 12),
 
+            // Ahora todos los tipos utilizan
+            // los mismos colores sólidos.
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final type in pokemon.types)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: pokemonTypeColor(type.name),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
+                  type_badge.PokemonTypeBadge(
+                    type: type.name,
+                    fontSize: 13,
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    child: Text(
-                      pokemonTypeLabel(type.name),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      horizontal: 15,
+                      vertical: 9,
                     ),
                   ),
               ],
             ),
 
-            const SizedBox(height: 16),
-
-            Center(
-              child: Semantics(
-                image: true,
-                label: _showShiny ? '$name shiny' : name,
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 200,
-                  child: _buildArtwork(context, urls, 0),
-                ),
-              ),
-            ),
-
+            const SizedBox(height: 18),
+            _buildArtworkPanel(context, urls, typeColor, name),
             if (_canShowShiny) ...[
-              const SizedBox(height: 12),
-
-              Center(
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Normal'),
-                      selected: !_showShiny,
-                      onSelected: (_) {
-                        setState(() {
-                          _showShiny = false;
-                        });
-                      },
-                    ),
-                    ChoiceChip(
-                      avatar: const Icon(Icons.auto_awesome, size: 18),
-                      label: const Text('Shiny'),
-                      selected: _showShiny,
-                      onSelected: (_) {
-                        setState(() {
-                          _showShiny = true;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 16),
+              _buildShinySelector(),
             ],
+            const SizedBox(height: 4),
           ],
         ),
       ),

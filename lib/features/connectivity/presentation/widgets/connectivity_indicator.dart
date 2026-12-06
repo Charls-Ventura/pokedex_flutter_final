@@ -17,10 +17,9 @@ class ConnectivityIndicator extends StatelessWidget {
     this.refresh,
   });
 
-  static const _red = Color(0xFFD83333);
-  static const _ink = Color(0xFF243042);
+  static const _background = Color(0xFF151820);
+  static const _muted = Color(0xFFADB6C7);
 
-  // ÚLTIMA SINCRONIZACIÓN
   DateTime? get _lastSuccessAt {
     final paginationDate = pagination?.lastSuccessAt;
     final refreshDate = refresh?.lastSuccessAt;
@@ -40,7 +39,6 @@ class ConnectivityIndicator extends StatelessWidget {
         '${pad(local.hour)}:${pad(local.minute)}';
   }
 
-  // ESTADO DE CONECTIVIDAD
   String get _serviceLabel {
     return switch (health.status) {
       ApiHealthStatus.online => 'Online',
@@ -51,18 +49,31 @@ class ConnectivityIndicator extends StatelessWidget {
   }
 
   String get _statusLabel {
-    // Si se pierde la conexión durante la sincronización,
-    // se muestra el estado real del servicio.
     if (health.status == ApiHealthStatus.offline ||
         health.status == ApiHealthStatus.serviceUnavailable) {
       return _serviceLabel;
     }
 
-    if (isSyncing) {
-      return 'Sincronizando';
-    }
+    if (isSyncing) return 'Sincronizando';
 
     return _serviceLabel;
+  }
+
+  Color get _statusColor {
+    if (health.status == ApiHealthStatus.offline ||
+        health.status == ApiHealthStatus.serviceUnavailable) {
+      return const Color(0xFFFFC16C);
+    }
+
+    if (isSyncing) {
+      return const Color(0xFF61B8FF);
+    }
+
+    if (health.status == ApiHealthStatus.online) {
+      return const Color(0xFF71E38C);
+    }
+
+    return _muted;
   }
 
   IconData get _statusIcon {
@@ -74,31 +85,11 @@ class ConnectivityIndicator extends StatelessWidget {
       return Icons.warning_amber;
     }
 
-    if (isSyncing) {
-      return Icons.sync;
-    }
+    if (isSyncing) return Icons.sync;
 
     return health.isOnline ? Icons.wifi : Icons.cloud_queue;
   }
 
-  Color get _statusColor {
-    if (health.status == ApiHealthStatus.offline ||
-        health.status == ApiHealthStatus.serviceUnavailable) {
-      return const Color(0xFFB45309);
-    }
-
-    if (isSyncing) {
-      return const Color(0xFF2563EB);
-    }
-
-    if (health.status == ApiHealthStatus.online) {
-      return const Color(0xFF15803D);
-    }
-
-    return const Color(0xFF64748B);
-  }
-
-  // MENSAJES INFORMATIVOS
   String get _freshnessLabel {
     final date = _lastSuccessAt;
 
@@ -122,7 +113,6 @@ class ConnectivityIndicator extends StatelessWidget {
     return null;
   }
 
-  // INTERFAZ COMPACTA
   @override
   Widget build(BuildContext context) {
     final activity = _activityLabel;
@@ -142,87 +132,42 @@ class ConnectivityIndicator extends StatelessWidget {
       label: semanticLabel,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: const BoxDecoration(
-          color: Color(0xFFFFF1F1),
-          border: Border(bottom: BorderSide(color: Color(0xFFF7D5D5))),
+          color: _background,
+          border: Border(bottom: BorderSide(color: Color(0xFF303440))),
         ),
-
-        // Column permite colocar la barra de progreso
-        // debajo del estado de conectividad.
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Ícono principal de la Pokédex.
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: _red.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: const Icon(
-                    Icons.catching_pokemon,
-                    size: 20,
-                    color: _red,
-                  ),
-                ),
+                Icon(_statusIcon, size: 17, color: statusColor),
 
-                const SizedBox(width: 10),
+                const SizedBox(width: 9),
 
-                // Expanded evita desbordamientos
-                // en pantallas pequeñas.
                 Expanded(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'REGISTRO POKÉMON',
+                      Text(
+                        _statusLabel,
                         softWrap: true,
                         style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                          color: _ink,
+                          color: statusColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
 
-                      const SizedBox(height: 5),
-
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(_statusIcon, size: 17, color: statusColor),
-
-                          const SizedBox(width: 6),
-
-                          Expanded(
-                            child: Text(
-                              _statusLabel,
-                              softWrap: true,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: statusColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
 
                       const Text(
                         'Origen: datos locales',
                         softWrap: true,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF64748B),
-                        ),
+                        style: TextStyle(color: _muted, fontSize: 10),
                       ),
 
                       const SizedBox(height: 2),
@@ -230,23 +175,15 @@ class ConnectivityIndicator extends StatelessWidget {
                       Text(
                         _freshnessLabel,
                         softWrap: true,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF64748B),
-                        ),
+                        style: const TextStyle(color: _muted, fontSize: 10),
                       ),
 
                       if (activity != null) ...[
                         const SizedBox(height: 3),
-
                         Text(
                           activity,
                           softWrap: true,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: statusColor,
-                          ),
+                          style: TextStyle(color: statusColor, fontSize: 10),
                         ),
                       ],
                     ],
@@ -255,10 +192,8 @@ class ConnectivityIndicator extends StatelessWidget {
               ],
             ),
 
-            // BARRA DE PROGRESO DE SINCRONIZACIÓN
             if (isSyncing) ...[
-              const SizedBox(height: 8),
-
+              const SizedBox(height: 7),
               const LinearProgressIndicator(minHeight: 2),
             ],
           ],

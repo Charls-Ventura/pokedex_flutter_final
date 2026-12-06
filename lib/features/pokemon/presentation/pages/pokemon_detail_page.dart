@@ -42,6 +42,14 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   static const _red = Color(0xFFE53935);
   static const _muted = Color(0xFFADB6C7);
 
+  // Pestaña seleccionada:
+  // 0: Descripción
+  // 1: Evoluciones
+  // 2: Movimientos
+  // 3: Crianza
+  // 4: Localización
+  int _selectedTab = 0;
+
   @override
   void initState() {
     super.initState();
@@ -61,7 +69,7 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   }
 
   // --------------------------------------------------
-  // TEMA VISUAL DEL DETALLE
+  // TEMA OSCURO
   // --------------------------------------------------
 
   ThemeData _detailTheme(BuildContext context) {
@@ -119,6 +127,12 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
             backgroundColor: _background,
             appBar: _buildAppBar(),
             body: SafeArea(child: _buildBody(context)),
+
+            // La barra aparece solamente cuando
+            // hay un detalle disponible.
+            bottomNavigationBar: _controller.phase == PokemonDetailPhase.ready
+                ? _buildBottomNavigation()
+                : null,
           );
         },
       ),
@@ -126,7 +140,7 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   }
 
   // --------------------------------------------------
-  // ENCABEZADO ESTILO POKÉDEX
+  // ENCABEZADO
   // --------------------------------------------------
 
   PreferredSizeWidget _buildAppBar() {
@@ -159,6 +173,8 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
         ],
       ),
       actions: [
+        // Se conserva por compatibilidad con
+        // la navegación y las pruebas actuales.
         TextButton(
           key: const ValueKey('open-pokemon-moves'),
           onPressed: _controller.detail == null
@@ -191,7 +207,109 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   }
 
   // --------------------------------------------------
-  // PANTALLA DEDICADA DE MOVIMIENTOS
+  // BARRA INFERIOR ESTILO POKÉDEX
+  // --------------------------------------------------
+
+  Widget _buildBottomNavigation() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: _background,
+          border: Border(top: BorderSide(color: _red, width: 3)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 7, 4, 5),
+          child: Row(
+            children: [
+              _buildTab(
+                index: 0,
+                label: 'Descripción',
+                icon: Icons.menu_book_outlined,
+              ),
+              _buildTab(
+                index: 1,
+                label: 'Evoluciones',
+                icon: Icons.account_tree_outlined,
+              ),
+              _buildTab(
+                index: 2,
+                label: 'Movimientos',
+                icon: Icons.catching_pokemon,
+              ),
+              _buildTab(index: 3, label: 'Crianza', icon: Icons.egg_outlined),
+              _buildTab(
+                index: 4,
+                label: 'Localización',
+                icon: Icons.location_on_outlined,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTab({
+    required int index,
+    required String label,
+    required IconData icon,
+  }) {
+    final selected = _selectedTab == index;
+
+    return Expanded(
+      child: InkWell(
+        key: ValueKey('detail-tab-$index'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          if (_selectedTab == index) return;
+
+          setState(() {
+            _selectedTab = index;
+          });
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 1),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 22, color: selected ? _red : Colors.white),
+
+              const SizedBox(height: 6),
+
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected ? _red : Colors.white,
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 9),
+
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                height: 3,
+                width: selected ? 35 : 0,
+                decoration: BoxDecoration(
+                  color: selected ? _red : Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------
+  // PANTALLA DEDICADA DE ATAQUES
   // --------------------------------------------------
 
   void _openMoves(BuildContext context) {
@@ -255,7 +373,7 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
         );
 
       case PokemonDetailPhase.ready:
-        return _buildContent(context, _controller.detail!);
+        return _buildSelectedContent(context, _controller.detail!);
 
       case PokemonDetailPhase.empty:
         return _buildMessage(
@@ -274,6 +392,21 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
               : 'Comprueba tu conexion e intenta nuevamente.',
           allowRetry: !_controller.hasLocalError,
         );
+    }
+  }
+
+  Widget _buildSelectedContent(BuildContext context, PokemonDetail detail) {
+    switch (_selectedTab) {
+      case 1:
+        return _buildEvolutionsContent(detail);
+      case 2:
+        return _buildMovesContent(detail);
+      case 3:
+        return _buildBreedingContent(detail);
+      case 4:
+        return _buildLocationContent();
+      default:
+        return _buildDescriptionContent(context, detail);
     }
   }
 
@@ -315,7 +448,7 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   }
 
   // --------------------------------------------------
-  // TÍTULOS DE SECCIÓN
+  // COMPONENTES VISUALES COMPARTIDOS
   // --------------------------------------------------
 
   Widget _buildSectionLabel(String title, {required IconData icon}) {
@@ -348,10 +481,6 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
       ),
     );
   }
-
-  // --------------------------------------------------
-  // DESCRIPCIÓN DE LA ESPECIE
-  // --------------------------------------------------
 
   Widget _buildDescription(PokemonDetail detail) {
     final description = detail.species.description?.trim();
@@ -387,10 +516,6 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
       ),
     );
   }
-
-  // --------------------------------------------------
-  // MEDIDAS DEL POKÉMON
-  // --------------------------------------------------
 
   Widget _buildMeasurement(String label, String value, IconData icon) {
     return Expanded(
@@ -436,162 +561,44 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
     );
   }
 
-  // --------------------------------------------------
-  // CONTENIDO COMPLETO
-  // --------------------------------------------------
-
-  Widget _buildContent(BuildContext context, PokemonDetail detail) {
-    final updated = detail.updatedAt.toLocal();
-    final localizations = MaterialLocalizations.of(context);
-
-    final date = localizations.formatCompactDate(updated);
-    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(updated));
-
-    return RefreshIndicator(
-      onRefresh: _controller.refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 26),
+  Widget _buildTabIntroduction({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_controller.isRefreshing) ...[
-            const LinearProgressIndicator(),
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text('Actualizando detalle...'),
-            ),
-          ],
-
-          if (_controller.hasRemoteError)
-            MaterialBanner(
-              backgroundColor: const Color(0xFF35231F),
-              content: const Text(
-                'No se pudo actualizar. '
-                'Se muestran los datos guardados.',
-              ),
-              leading: const Icon(Icons.cloud_off),
-              actions: [
-                TextButton(
-                  onPressed: _controller.refresh,
-                  child: const Text('Reintentar'),
-                ),
-              ],
-            ),
-
-          if (_controller.hasLocalError)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Error de lectura local. '
-                'Se conserva el ultimo detalle disponible.',
-              ),
-            ),
-
-          // Imagen de PokeAPI, nombre, tipos y shiny.
-          PokemonIdentityCard(key: ValueKey(detail.id), detail: detail),
-
-          const SizedBox(height: 12),
-
-          // Favoritos, compartir y juegos.
-          PokemonActionsCard(
-            key: ValueKey('actions-${detail.id}'),
-            detail: detail,
-            favoriteRepository: widget.favoriteRepository,
-            onOpenGames: () => _openMoves(context),
-          ),
-
-          _buildSectionLabel('Descripción', icon: Icons.menu_book_outlined),
-
-          _buildDescription(detail),
-
-          const SizedBox(height: 12),
-
-          _buildMeasurements(detail),
-
-          _buildSectionLabel('Estadísticas', icon: Icons.bar_chart_rounded),
-
-          // Las seis barras conservan su color individual.
-          PokemonStatsCard(stats: detail.stats),
-
-          _buildSectionLabel('Habilidades', icon: Icons.auto_awesome_outlined),
-
-          PokemonAbilitiesCard(abilities: detail.abilities),
-
-          _buildSectionLabel(
-            'Debilidades y resistencias',
-            icon: Icons.shield_outlined,
-          ),
-
-          PokemonMatchupsCard(detail: detail),
-
-          _buildSectionLabel(
-            'Información de la especie',
-            icon: Icons.info_outline,
-          ),
-
-          PokemonMetadataCard(detail: detail),
-
-          _buildSectionLabel('Formas y variantes', icon: Icons.layers_outlined),
-
-          PokemonVariantsCard(
-            key: ValueKey('variants-${detail.id}'),
-            detail: detail,
-            onVariantSelected: (variant) {
-              Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (context) => PokemonDetailPage(
-                    pokemonId: variant.pokemonId,
-                    pokemonName: variant.name,
-                    repository: widget.repository,
-                    favoriteRepository: widget.favoriteRepository,
-                  ),
-                ),
-              );
-            },
-          ),
-
-          _buildSectionLabel(
-            'Movimientos',
-            icon: Icons.sports_martial_arts_outlined,
-          ),
-
-          PokemonMovesCard(key: ValueKey('moves-${detail.id}'), detail: detail),
-
-          _buildSectionLabel('Evoluciones', icon: Icons.account_tree_outlined),
-
-          PokemonEvolutionCard(
-            species: detail.species,
-            evolutions: detail.evolutions,
-          ),
-
-          const SizedBox(height: 18),
-
-          // Información original sobre actualización local.
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _border),
-            ),
+          Icon(icon, color: _red, size: 28),
+          const SizedBox(width: 13),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
-                  children: [
-                    Icon(Icons.storage_outlined, size: 18, color: _muted),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Datos almacenados localmente',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
                 Text(
-                  'Última actualización: $date $time',
-                  style: const TextStyle(color: _muted, fontSize: 11),
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
                 ),
               ],
             ),
@@ -599,5 +606,280 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
         ],
       ),
     );
+  }
+
+  Widget _buildTabList(List<Widget> children) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 26),
+      children: children,
+    );
+  }
+
+  // --------------------------------------------------
+  // PESTAÑA 1: DESCRIPCIÓN
+  // --------------------------------------------------
+
+  Widget _buildDescriptionContent(BuildContext context, PokemonDetail detail) {
+    final updated = detail.updatedAt.toLocal();
+    final localizations = MaterialLocalizations.of(context);
+
+    final date = localizations.formatCompactDate(updated);
+
+    final time = localizations.formatTimeOfDay(TimeOfDay.fromDateTime(updated));
+
+    return RefreshIndicator(
+      onRefresh: _controller.refresh,
+      child: _buildTabList([
+        if (_controller.isRefreshing) ...[
+          const LinearProgressIndicator(),
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Text('Actualizando detalle...'),
+          ),
+        ],
+
+        if (_controller.hasRemoteError)
+          MaterialBanner(
+            backgroundColor: const Color(0xFF35231F),
+            content: const Text(
+              'No se pudo actualizar. '
+              'Se muestran los datos guardados.',
+            ),
+            leading: const Icon(Icons.cloud_off),
+            actions: [
+              TextButton(
+                onPressed: _controller.refresh,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+
+        if (_controller.hasLocalError)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text(
+              'Error de lectura local. '
+              'Se conserva el ultimo detalle disponible.',
+            ),
+          ),
+
+        PokemonIdentityCard(key: ValueKey(detail.id), detail: detail),
+
+        const SizedBox(height: 12),
+
+        PokemonActionsCard(
+          key: ValueKey('actions-${detail.id}'),
+          detail: detail,
+          favoriteRepository: widget.favoriteRepository,
+          onOpenGames: () => _openMoves(context),
+        ),
+
+        _buildSectionLabel('Descripción', icon: Icons.menu_book_outlined),
+
+        _buildDescription(detail),
+
+        const SizedBox(height: 12),
+
+        _buildMeasurements(detail),
+
+        _buildSectionLabel('Estadísticas', icon: Icons.bar_chart_rounded),
+
+        PokemonStatsCard(stats: detail.stats),
+
+        _buildSectionLabel('Habilidades', icon: Icons.auto_awesome_outlined),
+
+        PokemonAbilitiesCard(abilities: detail.abilities),
+
+        _buildSectionLabel(
+          'Debilidades y resistencias',
+          icon: Icons.shield_outlined,
+        ),
+
+        PokemonMatchupsCard(detail: detail),
+
+        _buildSectionLabel(
+          'Información de la especie',
+          icon: Icons.info_outline,
+        ),
+
+        PokemonMetadataCard(detail: detail),
+
+        _buildSectionLabel('Formas y variantes', icon: Icons.layers_outlined),
+
+        PokemonVariantsCard(
+          key: ValueKey('variants-${detail.id}'),
+          detail: detail,
+          onVariantSelected: (variant) {
+            Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (context) => PokemonDetailPage(
+                  pokemonId: variant.pokemonId,
+                  pokemonName: variant.name,
+                  repository: widget.repository,
+                  favoriteRepository: widget.favoriteRepository,
+                ),
+              ),
+            );
+          },
+        ),
+
+        const SizedBox(height: 18),
+
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: _surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.storage_outlined, size: 18, color: _muted),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Datos almacenados localmente',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Última actualización: $date $time',
+                style: const TextStyle(color: _muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  // --------------------------------------------------
+  // PESTAÑA 2: EVOLUCIONES
+  // --------------------------------------------------
+
+  Widget _buildEvolutionsContent(PokemonDetail detail) {
+    return _buildTabList([
+      _buildTabIntroduction(
+        icon: Icons.account_tree_outlined,
+        title: 'Evoluciones',
+        subtitle:
+            'Consulta la cadena evolutiva '
+            'disponible para esta especie.',
+      ),
+
+      const SizedBox(height: 18),
+
+      PokemonEvolutionCard(
+        species: detail.species,
+        evolutions: detail.evolutions,
+      ),
+    ]);
+  }
+
+  // --------------------------------------------------
+  // PESTAÑA 3: MOVIMIENTOS
+  // --------------------------------------------------
+
+  Widget _buildMovesContent(PokemonDetail detail) {
+    return _buildTabList([
+      _buildTabIntroduction(
+        icon: Icons.catching_pokemon,
+        title: 'Movimientos',
+        subtitle:
+            'Consulta los ataques, métodos '
+            'de aprendizaje y datos disponibles.',
+      ),
+
+      const SizedBox(height: 18),
+
+      PokemonMovesCard(key: ValueKey('tab-moves-${detail.id}'), detail: detail),
+    ]);
+  }
+
+  // --------------------------------------------------
+  // PESTAÑA 4: CRIANZA
+  // --------------------------------------------------
+
+  Widget _buildBreedingContent(PokemonDetail detail) {
+    return _buildTabList([
+      _buildTabIntroduction(
+        icon: Icons.egg_outlined,
+        title: 'Crianza',
+        subtitle:
+            'Información de especie, '
+            'grupos huevo y características '
+            'relacionadas con la crianza.',
+      ),
+
+      const SizedBox(height: 18),
+
+      PokemonMetadataCard(detail: detail),
+    ]);
+  }
+
+  // --------------------------------------------------
+  // PESTAÑA 5: LOCALIZACIÓN
+  // --------------------------------------------------
+
+  Widget _buildLocationContent() {
+    return _buildTabList([
+      _buildTabIntroduction(
+        icon: Icons.location_on_outlined,
+        title: 'Localización',
+        subtitle:
+            'Las ubicaciones de aparición '
+            'dependen de la versión del juego.',
+      ),
+
+      const SizedBox(height: 18),
+
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+        decoration: BoxDecoration(
+          color: _surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _border),
+        ),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.map_outlined, size: 52, color: _red),
+
+            SizedBox(height: 17),
+
+            Text(
+              'Ubicaciones no disponibles',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+
+            SizedBox(height: 10),
+
+            Text(
+              'Todavía no tenemos guardadas '
+              'las ubicaciones por videojuego '
+              'para esta especie.\n\n'
+              'Esta sección se completará cuando '
+              'integremos esos datos reales '
+              'con la Pokédex.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _muted, fontSize: 12, height: 1.6),
+            ),
+          ],
+        ),
+      ),
+    ]);
   }
 }
