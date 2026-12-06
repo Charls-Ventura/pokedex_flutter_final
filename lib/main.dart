@@ -26,6 +26,7 @@ import 'features/pokemon/data/remote/pokemon_detail_snapshot_remote_data_source.
 import 'features/pokemon/data/remote/pokemon_remote_data_source.dart';
 import 'features/pokemon/data/repositories/pokemon_detail_repository_impl.dart';
 import 'features/pokemon/data/repositories/pokemon_local_repository.dart';
+import 'features/trivia/data/repositories/trivia_history_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +48,7 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
   late final PokemonLocalRepository pokemonRepository;
   late final FavoriteLocalRepository favoriteRepository;
   late final PokemonDetailRepositoryImpl pokemonDetailRepository;
+  late final TriviaHistoryRepository triviaHistoryRepository;
 
   final detailBusyChanges = StreamController<bool>.broadcast();
 
@@ -67,6 +69,7 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
 
     database = AppDatabase();
+    triviaHistoryRepository = TriviaHistoryRepository(database);
 
     favoriteRepository = FavoriteLocalRepository(
       FavoriteLocalDataSource(database),
@@ -236,6 +239,7 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
         filterRepository: pokemonRepository,
         detailRepository: pokemonDetailRepository,
         favoriteRepository: favoriteRepository,
+        triviaHistoryRepository: triviaHistoryRepository,
         automaticSync: automaticSync,
         paginationStream: paginationStream,
         refreshStream: refreshStream,

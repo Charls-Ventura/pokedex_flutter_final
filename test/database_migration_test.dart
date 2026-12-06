@@ -36,6 +36,7 @@ const _expectedTables = {
   'move_learn_methods',
   'pokemon_move_links',
   'type_damage_relations',
+  'trivia_games',
 };
 
 const _expectedIndexes = {
@@ -50,6 +51,8 @@ const _expectedIndexes = {
   'idx_move_name',
   'idx_pokemon_moves_filter',
   'idx_damage_defending_type',
+  'idx_trivia_games_score',
+  'idx_trivia_games_played_at',
 };
 
 Pokemon _pikachu({String name = 'pikachu'}) {
@@ -78,13 +81,15 @@ Future<Set<String>> _readObjects(AppDatabase db, String type) async {
 }
 
 Future<void> _verifySchema(AppDatabase db) async {
-  expect(db.schemaVersion, 4);
+  expect(db.schemaVersion, 5);
 
-  expect(await _readSchemaVersion(db), 4);
+  expect(await _readSchemaVersion(db), 5);
 
   expect(await _readObjects(db, 'table'), containsAll(_expectedTables));
 
   expect(await _readObjects(db, 'index'), containsAll(_expectedIndexes));
+
+  expect(await db.select(db.triviaGames).get(), isEmpty);
 
   final foreignKeys = await db.customSelect('PRAGMA foreign_keys').getSingle();
 
@@ -517,6 +522,131 @@ void main() {
         await _verifyDetails(reopened);
       } finally {
         await reopened.close();
+      }
+    });
+
+    test('Migra desde v4 conservando datos y crea Trivia', () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'pokedex_migration_v4_',
+      );
+
+      final file = File(
+        '${directory.path}'
+        '${Platform.pathSeparator}'
+        'pokedex.sqlite',
+      );
+
+      addTearDown(() async {
+        await directory.delete(recursive: true);
+      });
+
+      // Preparamos un archivo temporal con los datos
+      // que debe conservar una instalacion anterior.
+      final previous = AppDatabase.forTesting(NativeDatabase(file));
+
+      try {
+        await previous.customStatement('''
+          INSERT INTO pokemons (
+            id,
+            national_dex_number,
+            name
+          )
+          VALUES (25, 25, 'pikachu')
+        ''');
+
+        await previous.customStatement(
+          '''
+          INSERT INTO favorites (
+            pokemon_id,
+            created_at
+          )
+          VALUES (25, ?)
+        ''',
+          [_timestamp],
+        );
+
+        await previous.customStatement(
+          '''
+          INSERT INTO sync_records (
+            resource_key,
+            last_success_at,
+            status,
+            pagination_marker
+          )
+          VALUES ('catalog', ?, 'completed', '20')
+        ''',
+          [_timestamp],
+        );
+
+        // Reconstruimos el estado del esquema v4:
+        // Trivia aun no existia en esa version.
+        await previous.customStatement('DROP TABLE trivia_games');
+
+        await previous.customStatement('PRAGMA user_version = 4');
+      } finally {
+        await previous.close();
+      }
+
+      // Abrir con AppDatabase debe ejecutar
+      // automaticamente la migracion 4 -> 5.
+      final migrated = AppDatabase.forTesting(NativeDatabase(file));
+
+      try {
+        await _verifySchema(migrated);
+
+        final pokemon = await migrated.select(migrated.pokemons).getSingle();
+
+        expect(pokemon.id, 25);
+        expect(pokemon.name, 'pikachu');
+
+        final favorite = await migrated.select(migrated.favorites).getSingle();
+
+        expect(favorite.pokemonId, 25);
+        expect(favorite.createdAt.toUtc(), _originalDate);
+
+        final metadata = await migrated
+            .select(migrated.syncRecords)
+            .getSingle();
+
+        expect(metadata.resourceKey, 'catalog');
+        expect(metadata.status, 'completed');
+        expect(metadata.paginationMarker, '20');
+
+        final games = await migrated.select(migrated.triviaGames).get();
+
+        expect(games, isEmpty);
+
+        // Comprobar que la nueva tabla permite
+        // registrar una partida terminada.
+        await migrated.customStatement(
+          '''
+          INSERT INTO trivia_games (
+            played_at,
+            score,
+            correct_answers,
+            total_questions,
+            duration_seconds
+          )
+          VALUES (?, 700, 7, 10, 120)
+        ''',
+          [_timestamp],
+        );
+
+        final savedGame = await migrated
+            .select(migrated.triviaGames)
+            .getSingle();
+
+        expect(savedGame.score, 700);
+        expect(savedGame.correctAnswers, 7);
+        expect(savedGame.totalQuestions, 10);
+        expect(savedGame.durationSeconds, 120);
+
+        expect(
+          await migrated.customSelect('PRAGMA foreign_key_check').get(),
+          isEmpty,
+        );
+      } finally {
+        await migrated.close();
       }
     });
 

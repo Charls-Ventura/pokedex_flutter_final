@@ -436,6 +436,7 @@ void main() {
         // Reconstruye un esquema v3 en un archivo temporal.
         // No modifica la base de datos del emulador.
         for (final table in [
+          'trivia_games',
           'pokemon_move_links',
           'type_damage_relations',
           'move_learn_methods',
@@ -457,7 +458,7 @@ void main() {
             .customSelect('PRAGMA user_version')
             .getSingle();
 
-        expect(version.read<int>('user_version'), 4);
+        expect(version.read<int>('user_version'), 5);
 
         final pokemons = await migrated.select(migrated.pokemons).get();
 

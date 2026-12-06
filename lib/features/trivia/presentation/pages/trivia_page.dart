@@ -6,13 +6,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
 import 'package:pokedex_flutter/features/trivia/domain/trivia_engine.dart';
+import 'package:pokedex_flutter/features/trivia/data/repositories/trivia_history_repository.dart';
+import 'package:pokedex_flutter/core/database/app_database.dart';
 
 enum _TriviaScreen { home, playing, results }
 
 class TriviaPage extends StatefulWidget {
   final PokemonRepository pokemonRepository;
+  final TriviaHistoryRepository? historyRepository;
 
-  const TriviaPage({super.key, required this.pokemonRepository});
+  const TriviaPage({
+    super.key,
+    required this.pokemonRepository,
+    this.historyRepository,
+  });
 
   @override
   State<TriviaPage> createState() => _TriviaPageState();
@@ -48,6 +55,15 @@ class _TriviaPageState extends State<TriviaPage> {
 
   TriviaGameResult? _result;
 
+  final Stopwatch _gameClock = Stopwatch();
+
+  bool _savingResult = false;
+  bool _resultSaved = false;
+  bool _saveFailed = false;
+
+  Stream<TriviaHistoryStats>? _statsStream;
+  Stream<List<TriviaGameRow>>? _rankingStream;
+
   TriviaQuestion get _currentQuestion => _questions[_questionIndex];
 
   int get _correctAnswers {
@@ -75,6 +91,10 @@ class _TriviaPageState extends State<TriviaPage> {
 
     _engine = TriviaEngine();
 
+    _statsStream = widget.historyRepository?.watchStats();
+
+    _rankingStream = widget.historyRepository?.watchBestGames(limit: 5);
+
     _catalogStream = widget.pokemonRepository.watchCatalog(
       limit: 10000,
       offset: 0,
@@ -84,6 +104,7 @@ class _TriviaPageState extends State<TriviaPage> {
   @override
   void dispose() {
     _cancelTimers();
+    _gameClock.stop();
     super.dispose();
   }
 
@@ -95,9 +116,9 @@ class _TriviaPageState extends State<TriviaPage> {
     _feedbackTimer = null;
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // CONTROL DE LA PARTIDA
-  // --------------------------------------------------
+  // ==================================================
 
   void _startGame(List<Pokemon> catalog) {
     if (!_engine.canPlay(catalog)) return;
@@ -106,14 +127,26 @@ class _TriviaPageState extends State<TriviaPage> {
 
     _cancelTimers();
 
+    _gameClock
+      ..reset()
+      ..start();
+
     setState(() {
       _questions = questions;
       _answers.clear();
+
       _questionIndex = 0;
       _secondsRemaining = _secondsPerQuestion;
+
       _answered = false;
       _selectedAnswer = null;
+
       _result = null;
+
+      _savingResult = false;
+      _resultSaved = false;
+      _saveFailed = false;
+
       _screen = _TriviaScreen.playing;
     });
 
@@ -178,11 +211,23 @@ class _TriviaPageState extends State<TriviaPage> {
       );
 
       _cancelTimers();
+      _gameClock.stop();
+
+      final elapsedSeconds = _gameClock.elapsed.inSeconds;
 
       setState(() {
         _result = result;
+
+        _savingResult = widget.historyRepository != null;
+        _resultSaved = false;
+        _saveFailed = false;
+
         _screen = _TriviaScreen.results;
       });
+
+      if (widget.historyRepository != null) {
+        unawaited(_saveCompletedGame(result, elapsedSeconds));
+      }
 
       return;
     }
@@ -190,6 +235,7 @@ class _TriviaPageState extends State<TriviaPage> {
     setState(() {
       _questionIndex++;
       _secondsRemaining = _secondsPerQuestion;
+
       _selectedAnswer = null;
       _answered = false;
     });
@@ -197,24 +243,69 @@ class _TriviaPageState extends State<TriviaPage> {
     _startQuestionTimer();
   }
 
+  // ==================================================
+  // GUARDADO AUTOMÁTICO EN SQLITE
+  // ==================================================
+
+  Future<void> _saveCompletedGame(
+    TriviaGameResult result,
+    int elapsedSeconds,
+  ) async {
+    try {
+      await widget.historyRepository!.saveResult(
+        result: result,
+        durationSeconds: elapsedSeconds,
+      );
+
+      if (!mounted || !identical(_result, result)) {
+        return;
+      }
+
+      setState(() {
+        _savingResult = false;
+        _resultSaved = true;
+      });
+    } catch (error) {
+      debugPrint('[TRIVIA] Error guardando partida: $error');
+
+      if (!mounted || !identical(_result, result)) {
+        return;
+      }
+
+      setState(() {
+        _savingResult = false;
+        _saveFailed = true;
+      });
+    }
+  }
+
   void _goHome() {
     _cancelTimers();
+    _gameClock.stop();
 
     setState(() {
       _screen = _TriviaScreen.home;
+
       _questions = [];
       _answers.clear();
+
       _questionIndex = 0;
       _secondsRemaining = _secondsPerQuestion;
+
       _selectedAnswer = null;
       _answered = false;
+
       _result = null;
+
+      _savingResult = false;
+      _resultSaved = false;
+      _saveFailed = false;
     });
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // COMPONENTES COMPARTIDOS
-  // --------------------------------------------------
+  // ==================================================
 
   Widget _panel({
     required Widget child,
@@ -276,15 +367,16 @@ class _TriviaPageState extends State<TriviaPage> {
         .join(' ');
   }
 
-  // --------------------------------------------------
-  // INICIO
-  // --------------------------------------------------
+  // ==================================================
+  // PANTALLA INICIAL
+  // ==================================================
 
   Widget _buildHome() {
     return StreamBuilder<List<Pokemon>>(
       stream: _catalogStream,
       builder: (context, snapshot) {
         final catalog = snapshot.data ?? <Pokemon>[];
+
         final eligible = _engine.eligiblePokemon(catalog);
 
         final canPlay = eligible.length >= TriviaEngine.minimumPokemon;
@@ -306,13 +398,17 @@ class _TriviaPageState extends State<TriviaPage> {
                 letterSpacing: 0.5,
               ),
             ),
+
             const SizedBox(height: 5),
+
             const Text(
               'Demuestra cuánto conoces a las '
               'criaturas de tu Pokédex.',
               style: TextStyle(color: _muted, fontSize: 12),
             ),
+
             const SizedBox(height: 18),
+
             _panel(
               child: Column(
                 children: [
@@ -330,7 +426,9 @@ class _TriviaPageState extends State<TriviaPage> {
                       size: 56,
                     ),
                   ),
+
                   const SizedBox(height: 17),
+
                   const Text(
                     '¿QUIÉN ES ESTE POKÉMON?',
                     textAlign: TextAlign.center,
@@ -340,14 +438,18 @@ class _TriviaPageState extends State<TriviaPage> {
                       fontWeight: FontWeight.w900,
                     ),
                   ),
+
                   const SizedBox(height: 10),
+
                   const Text(
                     'Identifica al Pokémon por su silueta '
                     'antes de que se acabe el tiempo.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: _muted, fontSize: 12, height: 1.5),
                   ),
+
                   const SizedBox(height: 19),
+
                   Row(
                     children: [
                       _statBox(
@@ -361,7 +463,9 @@ class _TriviaPageState extends State<TriviaPage> {
                       _statBox('Puntos/acierto', '100', Icons.stars_outlined),
                     ],
                   ),
+
                   const SizedBox(height: 17),
+
                   if (snapshot.hasError)
                     const Text(
                       'No se pudo consultar el catálogo local.',
@@ -381,7 +485,9 @@ class _TriviaPageState extends State<TriviaPage> {
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: _muted, height: 1.5),
                     ),
+
                   const SizedBox(height: 11),
+
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
@@ -402,7 +508,14 @@ class _TriviaPageState extends State<TriviaPage> {
                 ],
               ),
             ),
+
+            if (widget.historyRepository != null) ...[
+              const SizedBox(height: 13),
+              _buildHistoryPanel(),
+            ],
+
             const SizedBox(height: 13),
+
             const Text(
               'Se utilizan Pokémon guardados localmente. '
               'Las siluetas estarán disponibles sin conexión '
@@ -416,9 +529,160 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
+  // FECHAS DEL HISTORIAL
+  // ==================================================
+
+  String _formatGameDate(DateTime value) {
+    final local = value.toLocal();
+
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+
+    return '$day/$month/${local.year}  $hour:$minute';
+  }
+
+  // ==================================================
+  // PANEL DE RÉCORD, ESTADÍSTICAS Y RANKING
+  // ==================================================
+
+  Widget _buildHistoryPanel() {
+    return StreamBuilder<TriviaHistoryStats>(
+      stream: _statsStream,
+      builder: (context, snapshot) {
+        final stats = snapshot.data ?? TriviaHistoryStats.empty;
+
+        return _panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'TU PROGRESO',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              Row(
+                children: [
+                  _statBox('Récord', '${stats.bestScore}', Icons.stars_rounded),
+                  const SizedBox(width: 8),
+                  _statBox(
+                    'Partidas',
+                    '${stats.gamesPlayed}',
+                    Icons.sports_esports,
+                  ),
+                  const SizedBox(width: 8),
+                  _statBox(
+                    'Precisión',
+                    '${stats.accuracyPercentage}%',
+                    Icons.track_changes,
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 16),
+
+              const Text(
+                'MEJORES PARTIDAS',
+                style: TextStyle(color: _muted, fontWeight: FontWeight.w800),
+              ),
+
+              const SizedBox(height: 8),
+
+              StreamBuilder<List<TriviaGameRow>>(
+                stream: _rankingStream,
+                builder: (context, rankingSnapshot) {
+                  if (rankingSnapshot.hasError || snapshot.hasError) {
+                    return const Text(
+                      'No fue posible consultar el historial local.',
+                      style: TextStyle(color: Colors.orangeAccent),
+                    );
+                  }
+
+                  final games = rankingSnapshot.data ?? <TriviaGameRow>[];
+
+                  if (games.isEmpty) {
+                    return const Text(
+                      'Termina una partida para aparecer '
+                      'en el ranking.',
+                      style: TextStyle(color: _muted, fontSize: 12),
+                    );
+                  }
+
+                  return Column(
+                    children: [
+                      for (var index = 0; index < games.length; index++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text(
+                                  '#${index + 1}',
+                                  style: const TextStyle(
+                                    color: _gold,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${games[index].correctAnswers}/'
+                                      '${games[index].totalQuestions} '
+                                      'aciertos',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+
+                                    Text(
+                                      _formatGameDate(games[index].playedAt),
+                                      style: const TextStyle(
+                                        color: _muted,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              Text(
+                                '${games[index].score} pts',
+                                style: const TextStyle(
+                                  color: _gold,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ==================================================
   // ENCABEZADO COMPACTO DE LA PARTIDA
-  // --------------------------------------------------
+  // ==================================================
 
   Widget _buildCompactHeader() {
     return Container(
@@ -438,7 +702,9 @@ class _TriviaPageState extends State<TriviaPage> {
               color: Colors.white,
             ),
           ),
+
           Container(width: 1, height: 37, color: _border),
+
           Expanded(
             child: _buildHeaderMetric(
               label: 'TIEMPO',
@@ -448,7 +714,9 @@ class _TriviaPageState extends State<TriviaPage> {
               valueKey: const ValueKey('trivia-timer'),
             ),
           ),
+
           Container(width: 1, height: 37, color: _border),
+
           Expanded(
             child: _buildHeaderMetric(
               label: 'PUNTUACIÓN',
@@ -483,7 +751,9 @@ class _TriviaPageState extends State<TriviaPage> {
             letterSpacing: 0.5,
           ),
         ),
+
         const SizedBox(height: 5),
+
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
@@ -501,9 +771,9 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // SILUETA
-  // --------------------------------------------------
+  // ==================================================
 
   Widget _buildPokemonImage(TriviaQuestion question) {
     return Container(
@@ -525,6 +795,7 @@ class _TriviaPageState extends State<TriviaPage> {
             size: 170,
             color: Colors.white.withValues(alpha: 0.045),
           ),
+
           Padding(
             padding: const EdgeInsets.all(13),
             child: CachedNetworkImage(
@@ -552,6 +823,7 @@ class _TriviaPageState extends State<TriviaPage> {
               ),
             ),
           ),
+
           const Positioned(
             top: 10,
             left: 12,
@@ -570,9 +842,9 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // RESPUESTAS EN CUADRÍCULA 2×2
-  // --------------------------------------------------
+  // ==================================================
 
   Widget _buildAnswerButton(TriviaQuestion question, int index) {
     final correct = index == question.correctAnswerIndex;
@@ -627,7 +899,9 @@ class _TriviaPageState extends State<TriviaPage> {
                   ),
                 ),
               ),
+
               const SizedBox(width: 7),
+
               Expanded(
                 child: Text(
                   _formatName(question.options[index]),
@@ -640,6 +914,7 @@ class _TriviaPageState extends State<TriviaPage> {
                   ),
                 ),
               ),
+
               if (_answered && correct)
                 const Icon(Icons.check_circle, color: _green, size: 17)
               else if (_answered && chosen)
@@ -662,7 +937,9 @@ class _TriviaPageState extends State<TriviaPage> {
             Expanded(child: _buildAnswerButton(question, 1)),
           ],
         ),
+
         const SizedBox(height: 9),
+
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -675,9 +952,9 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
-  // --------------------------------------------------
+  // ==================================================
   // PANTALLA DE JUEGO
-  // --------------------------------------------------
+  // ==================================================
 
   Widget _buildGame() {
     final question = _currentQuestion;
@@ -750,9 +1027,9 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
-  // --------------------------------------------------
-  // RESULTADOS
-  // --------------------------------------------------
+  // ==================================================
+  // PANTALLA DE RESULTADOS
+  // ==================================================
 
   Widget _buildResults() {
     final result = _result!;
@@ -786,7 +1063,9 @@ class _TriviaPageState extends State<TriviaPage> {
                   color: _gold,
                 ),
               ),
+
               const SizedBox(height: 17),
+
               Text(
                 message,
                 textAlign: TextAlign.center,
@@ -796,7 +1075,9 @@ class _TriviaPageState extends State<TriviaPage> {
                   fontWeight: FontWeight.w900,
                 ),
               ),
+
               const SizedBox(height: 7),
+
               const Text(
                 'PARTIDA FINALIZADA',
                 style: TextStyle(
@@ -806,7 +1087,9 @@ class _TriviaPageState extends State<TriviaPage> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
+
               const SizedBox(height: 18),
+
               Text(
                 '${result.score}',
                 key: const ValueKey('trivia-final-score'),
@@ -816,11 +1099,14 @@ class _TriviaPageState extends State<TriviaPage> {
                   fontWeight: FontWeight.w900,
                 ),
               ),
+
               const Text(
                 'PUNTOS',
                 style: TextStyle(color: _muted, fontWeight: FontWeight.w800),
               ),
+
               const SizedBox(height: 20),
+
               Row(
                 children: [
                   _statBox(
@@ -838,7 +1124,9 @@ class _TriviaPageState extends State<TriviaPage> {
                   _statBox('Precisión', '$percentage%', Icons.track_changes),
                 ],
               ),
+
               const SizedBox(height: 19),
+
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -853,13 +1141,26 @@ class _TriviaPageState extends State<TriviaPage> {
                   label: const Text('JUGAR NUEVAMENTE'),
                 ),
               ),
+
               const SizedBox(height: 10),
-              const Text(
-                'El historial y el ranking local '
-                'se integrarán en la siguiente fase.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: _muted, fontSize: 11),
-              ),
+
+              if (widget.historyRepository != null)
+                Text(
+                  _savingResult
+                      ? 'Guardando partida en este dispositivo...'
+                      : _saveFailed
+                      ? 'No se pudo guardar la partida. '
+                            'El resultado sigue visible.'
+                      : _resultSaved
+                      ? 'Partida guardada. Consulta '
+                            'tu récord y ranking al volver.'
+                      : 'Historial local disponible.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _saveFailed ? Colors.orangeAccent : _muted,
+                    fontSize: 11,
+                  ),
+                ),
             ],
           ),
         ),
@@ -867,9 +1168,9 @@ class _TriviaPageState extends State<TriviaPage> {
     );
   }
 
-  // --------------------------------------------------
-  // PANTALLA PRINCIPAL
-  // --------------------------------------------------
+  // ==================================================
+  // PANTALLA PRINCIPAL DE TRIVIA
+  // ==================================================
 
   @override
   Widget build(BuildContext context) {

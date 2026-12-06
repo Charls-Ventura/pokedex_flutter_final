@@ -13,6 +13,7 @@ import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_fil
 import 'package:pokedex_flutter/features/pokemon/presentation/pages/catalog_page.dart';
 
 import 'package:pokedex_flutter/features/trivia/presentation/pages/trivia_page.dart';
+import 'package:pokedex_flutter/features/trivia/data/repositories/trivia_history_repository.dart';
 
 class PokedexHomePage extends StatefulWidget {
   final PokemonRepository pokemonRepository;
@@ -20,6 +21,7 @@ class PokedexHomePage extends StatefulWidget {
   final PokemonFilterRepository filterRepository;
   final PokemonDetailRepository detailRepository;
   final FavoriteRepository favoriteRepository;
+  final TriviaHistoryRepository? triviaHistoryRepository;
 
   final AutomaticSyncService automaticSync;
   final Stream<SyncMetadata?> paginationStream;
@@ -32,6 +34,7 @@ class PokedexHomePage extends StatefulWidget {
     required this.filterRepository,
     required this.detailRepository,
     required this.favoriteRepository,
+    this.triviaHistoryRepository,
     required this.automaticSync,
     required this.paginationStream,
     required this.refreshStream,
@@ -97,7 +100,10 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
           ),
 
           // Trivia real, conectada al catálogo local.
-          TriviaPage(pokemonRepository: widget.pokemonRepository),
+          TriviaPage(
+            pokemonRepository: widget.pokemonRepository,
+            historyRepository: widget.triviaHistoryRepository,
+          ),
 
           const _ComingSoonPage(
             title: 'LOGROS',

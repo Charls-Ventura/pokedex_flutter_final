@@ -440,6 +440,27 @@ class TypeDamageRelations extends Table {
   Set<Column> get primaryKey => {attackingTypeId, defendingTypeId};
 }
 
+// ============================================================
+// HISTORIAL DE TRIVIA - VERSION 5
+// ============================================================
+
+@DataClassName('TriviaGameRow')
+@TableIndex(name: 'idx_trivia_games_score', columns: {#score})
+@TableIndex(name: 'idx_trivia_games_played_at', columns: {#playedAt})
+class TriviaGames extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  DateTimeColumn get playedAt => dateTime()();
+
+  IntColumn get score => integer()();
+
+  IntColumn get correctAnswers => integer()();
+
+  IntColumn get totalQuestions => integer()();
+
+  IntColumn get durationSeconds => integer().nullable()();
+}
+
 @DriftDatabase(
   tables: [
     Pokemons,
@@ -462,6 +483,7 @@ class TypeDamageRelations extends Table {
     MoveLearnMethods,
     PokemonMoveLinks,
     TypeDamageRelations,
+    TriviaGames,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -470,7 +492,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -554,6 +576,21 @@ class AppDatabase extends _$AppDatabase {
           await customStatement(
             'CREATE INDEX IF NOT EXISTS idx_damage_defending_type '
             'ON type_damage_relations (defending_type_id)',
+          );
+        }
+
+        // Version 4 -> Version 5.
+        if (from < 5 && to >= 5) {
+          await migrator.createTable(triviaGames);
+
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_trivia_games_score '
+            'ON trivia_games (score)',
+          );
+
+          await customStatement(
+            'CREATE INDEX IF NOT EXISTS idx_trivia_games_played_at '
+            'ON trivia_games (played_at)',
           );
         }
       });
