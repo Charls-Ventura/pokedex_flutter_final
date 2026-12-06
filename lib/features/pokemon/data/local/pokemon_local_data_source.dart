@@ -1,13 +1,16 @@
 import 'package:drift/drift.dart';
+
 import 'package:pokedex_flutter/core/database/app_database.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_type.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_sort_order.dart';
 
 class PokemonLocalDataSource {
   final AppDatabase db;
 
   PokemonLocalDataSource(this.db);
 
+  // CONSULTAS BÁSICAS
   Stream<List<PokemonRow>> watchCatalog({int limit = 20, int offset = 0}) {
     final query = db.select(db.pokemons)
       ..orderBy([(p) => OrderingTerm(expression: p.nationalDexNumber)])
@@ -47,6 +50,7 @@ class PokemonLocalDataSource {
     });
   }
 
+  // CATÁLOGO OBSERVABLE
   Stream<List<Pokemon>> watchCatalogEntities({int limit = 20, int offset = 0}) {
     if (limit <= 0 || offset < 0) {
       throw ArgumentError('limit debe ser positivo y offset no negativo');
@@ -62,7 +66,7 @@ class PokemonLocalDataSource {
         .map(_mapRowsToPokemon);
   }
 
-  // Búsqueda por nombre ya implementada en la fase 10.1.
+  // BÚSQUEDA POR NOMBRE
   Stream<List<Pokemon>> watchSearchByName({
     required String name,
     int limit = 10000,
@@ -71,11 +75,12 @@ class PokemonLocalDataSource {
     return watchFilteredCatalog(name: name, limit: limit, offset: offset);
   }
 
-  // NUEVO: filtros combinables desde SQLite.
+  // BÚSQUEDA, FILTROS Y ORDENACIÓN
   Stream<List<Pokemon>> watchFilteredCatalog({
     required String name,
     String? type,
     int? generation,
+    PokemonSortOrder sort = PokemonSortOrder.numberAsc,
     int limit = 10000,
     int offset = 0,
   }) {
@@ -86,13 +91,16 @@ class PokemonLocalDataSource {
     final conditions = <String>[];
     final variables = <Variable>[];
 
+    // Búsqueda por nombre, sin distinguir mayúsculas.
     final normalizedName = name.trim();
 
     if (normalizedName.isNotEmpty) {
       conditions.add('instr(lower(p.name), lower(?)) > 0');
+
       variables.add(Variable.withString(normalizedName));
     }
 
+    // Filtro por tipo.
     if (type != null && type.isNotEmpty) {
       conditions.add('''
         EXISTS (
@@ -108,12 +116,14 @@ class PokemonLocalDataSource {
       variables.add(Variable.withString(type));
     }
 
+    // Filtro por generación.
     if (generation != null) {
       final range = _generationRange(generation);
 
       conditions.add('p.national_dex_number BETWEEN ? AND ?');
 
       variables.add(Variable.withInt(range.$1));
+
       variables.add(Variable.withInt(range.$2));
     }
 
@@ -121,41 +131,150 @@ class PokemonLocalDataSource {
         ? ''
         : 'WHERE ${conditions.join(' AND ')}';
 
-    // Primero seleccionamos los Pokémon filtrados.
-    // Después añadimos sus tipos.
+    // El ORDER BY se selecciona de un enum conocido.
+    // No se introducen nombres de columnas desde el usuario.
+    late final String innerOrder;
+    late final String outerOrder;
+
+    switch (sort) {
+      case PokemonSortOrder.numberAsc:
+        innerOrder = '''
+          p.national_dex_number ASC,
+          p.id ASC
+        ''';
+
+        outerOrder = '''
+          p.national_dex_number ASC,
+          p.id ASC
+        ''';
+
+      case PokemonSortOrder.numberDesc:
+        innerOrder = '''
+          p.national_dex_number DESC,
+          p.id DESC
+        ''';
+
+        outerOrder = '''
+          p.national_dex_number DESC,
+          p.id DESC
+        ''';
+
+      case PokemonSortOrder.nameAsc:
+        innerOrder = '''
+          p.name COLLATE NOCASE ASC,
+          p.id ASC
+        ''';
+
+        outerOrder = '''
+          p.name COLLATE NOCASE ASC,
+          p.id ASC
+        ''';
+
+      case PokemonSortOrder.nameDesc:
+        innerOrder = '''
+          p.name COLLATE NOCASE DESC,
+          p.id ASC
+        ''';
+
+        outerOrder = '''
+          p.name COLLATE NOCASE DESC,
+          p.id ASC
+        ''';
+
+      case PokemonSortOrder.totalDesc:
+        innerOrder = '''
+          (total_stats IS NULL) ASC,
+          total_stats DESC,
+          p.id ASC
+        ''';
+
+        outerOrder = '''
+          (p.total_stats IS NULL) ASC,
+          p.total_stats DESC,
+          p.id ASC
+        ''';
+
+      case PokemonSortOrder.totalAsc:
+        innerOrder = '''
+          (total_stats IS NULL) ASC,
+          total_stats ASC,
+          p.id ASC
+        ''';
+
+        outerOrder = '''
+          (p.total_stats IS NULL) ASC,
+          p.total_stats ASC,
+          p.id ASC
+        ''';
+    }
+
+    // Primero filtramos y ordenamos los Pokémon.
+    // Luego añadimos sus tipos para construir las entidades.
     final sql =
         '''
-      SELECT p.id, p.national_dex_number, p.name, p.artwork_url,
-             p.sprite_url, p.updated_at, t.id AS type_id,
-             t.name AS type_name, l.slot AS type_slot
+      SELECT
+        p.id,
+        p.national_dex_number,
+        p.name,
+        p.artwork_url,
+        p.sprite_url,
+        p.updated_at,
+        t.id AS type_id,
+        t.name AS type_name,
+        l.slot AS type_slot
+
       FROM (
-        SELECT p.*
+        SELECT
+          p.*,
+          (
+            d.hp +
+            d.attack +
+            d.defense +
+            d.special_attack +
+            d.special_defense +
+            d.speed
+          ) AS total_stats
+
         FROM pokemons AS p
+
+        LEFT JOIN pokemon_details AS d
+          ON d.pokemon_id = p.id
+
         $whereClause
-        ORDER BY p.national_dex_number, p.id
+
+        ORDER BY $innerOrder
         LIMIT ? OFFSET ?
       ) AS p
+
       LEFT JOIN pokemon_type_links AS l
         ON l.pokemon_id = p.id
+
       LEFT JOIN pokemon_types AS t
         ON t.id = l.type_id
-      ORDER BY p.national_dex_number, p.id, l.slot
+
+      ORDER BY $outerOrder, l.slot ASC
     ''';
 
     variables.add(Variable.withInt(limit));
+
     variables.add(Variable.withInt(offset));
 
     return db
         .customSelect(
           sql,
           variables: variables,
-          readsFrom: {db.pokemons, db.pokemonTypeLinks, db.pokemonTypes},
+          readsFrom: {
+            db.pokemons,
+            db.pokemonDetails,
+            db.pokemonTypeLinks,
+            db.pokemonTypes,
+          },
         )
         .watch()
         .map(_mapRowsToPokemon);
   }
 
-  // Rangos por número nacional de la especie.
+  // RANGOS DE GENERACIONES
   (int, int) _generationRange(int generation) {
     return switch (generation) {
       1 => (1, 151),
@@ -175,6 +294,7 @@ class PokemonLocalDataSource {
     };
   }
 
+  // CONSULTA INDIVIDUAL
   Stream<Pokemon?> watchPokemonEntityById(int id) {
     return db
         .customSelect(
@@ -185,39 +305,68 @@ class PokemonLocalDataSource {
         .watch()
         .map((rows) {
           final results = _mapRowsToPokemon(rows);
+
           return results.isEmpty ? null : results.first;
         });
   }
 
+  // CONSULTAS SQL BASE
   static const _catalogSql = '''
-    SELECT p.id, p.national_dex_number, p.name, p.artwork_url,
-           p.sprite_url, p.updated_at, t.id AS type_id,
-           t.name AS type_name, l.slot AS type_slot
+    SELECT
+      p.id,
+      p.national_dex_number,
+      p.name,
+      p.artwork_url,
+      p.sprite_url,
+      p.updated_at,
+      t.id AS type_id,
+      t.name AS type_name,
+      l.slot AS type_slot
+
     FROM (
       SELECT *
       FROM pokemons
       ORDER BY national_dex_number, id
       LIMIT ? OFFSET ?
     ) AS p
+
     LEFT JOIN pokemon_type_links AS l
       ON l.pokemon_id = p.id
+
     LEFT JOIN pokemon_types AS t
       ON t.id = l.type_id
+
     ORDER BY p.national_dex_number, p.id, l.slot
   ''';
 
   static const _singlePokemonSql = '''
-    SELECT p.id, p.national_dex_number, p.name, p.artwork_url,
-           p.sprite_url, p.updated_at, t.id AS type_id,
-           t.name AS type_name, l.slot AS type_slot
+    SELECT
+      p.id,
+      p.national_dex_number,
+      p.name,
+      p.artwork_url,
+      p.sprite_url,
+      p.updated_at,
+      t.id AS type_id,
+      t.name AS type_name,
+      l.slot AS type_slot
+
     FROM pokemons AS p
+
     LEFT JOIN pokemon_type_links AS l
       ON l.pokemon_id = p.id
+
     LEFT JOIN pokemon_types AS t
       ON t.id = l.type_id
+
     WHERE p.id = ?
+
     ORDER BY l.slot
   ''';
+
+  // --------------------------------------------------
+  // CONVERTIR FILAS DE SQLITE EN POKÉMON
+  // --------------------------------------------------
 
   List<Pokemon> _mapRowsToPokemon(List<QueryRow> rows) {
     final groupedTypes = <int, List<PokemonType>>{};
@@ -225,6 +374,7 @@ class PokemonLocalDataSource {
 
     for (final row in rows) {
       final id = row.read<int>('id');
+
       baseRows[id] = row;
 
       final typeId = row.readNullable<int>('type_id');
@@ -254,6 +404,7 @@ class PokemonLocalDataSource {
     }).toList();
   }
 
+  // GUARDAR O ACTUALIZAR POKÉMON
   Future<void> upsertPokemons(List<Pokemon> pokemons) async {
     await db.transaction(() async {
       for (final pokemon in pokemons) {
@@ -270,6 +421,7 @@ class PokemonLocalDataSource {
               ),
             );
 
+        // Actualizamos las relaciones de tipos.
         await (db.delete(
           db.pokemonTypeLinks,
         )..where((link) => link.pokemonId.equals(pokemon.id))).go();
