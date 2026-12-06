@@ -2,15 +2,17 @@ import 'package:pokedex_flutter/features/pokemon/data/local/pokemon_local_data_s
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_search_repository.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_filter_repository.dart';
 
-// Conecta las consultas locales con los contratos del dominio.
 class PokemonLocalRepository
-    implements PokemonRepository, PokemonSearchRepository {
+    implements
+        PokemonRepository,
+        PokemonSearchRepository,
+        PokemonFilterRepository {
   final PokemonLocalDataSource local;
 
   PokemonLocalRepository(this.local);
 
-  // Observa el catálogo completo desde SQLite.
   @override
   Stream<List<Pokemon>> watchCatalog({
     required int limit,
@@ -19,13 +21,11 @@ class PokemonLocalRepository
     return local.watchCatalogEntities(limit: limit, offset: offset);
   }
 
-  // Observa un Pokémon específico desde SQLite.
   @override
   Stream<Pokemon?> watchById(int id) {
     return local.watchPokemonEntityById(id);
   }
 
-  // Busca Pokémon por nombre utilizando SQLite.
   @override
   Stream<List<Pokemon>> watchSearchByName({
     required String name,
@@ -33,5 +33,22 @@ class PokemonLocalRepository
     required int offset,
   }) {
     return local.watchSearchByName(name: name, limit: limit, offset: offset);
+  }
+
+  @override
+  Stream<List<Pokemon>> watchFilteredCatalog({
+    required String name,
+    String? type,
+    int? generation,
+    required int limit,
+    required int offset,
+  }) {
+    return local.watchFilteredCatalog(
+      name: name,
+      type: type,
+      generation: generation,
+      limit: limit,
+      offset: offset,
+    );
   }
 }

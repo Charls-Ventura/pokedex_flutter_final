@@ -61,9 +61,9 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
     // metodo disponible en la version. Una eleccion explicita se respeta.
     final activeMethod =
         _method ??
-            (versionMethods.isEmpty || versionMethods.contains('level-up')
-                ? 'level-up'
-                : versionMethods.first);
+        (versionMethods.isEmpty || versionMethods.contains('level-up')
+            ? 'level-up'
+            : versionMethods.first);
 
     final extraMethods = versionMethods
         .where((method) => !methods.containsKey(method))
@@ -72,10 +72,10 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
     final moves = selectedVersion == null
         ? <PokemonMove>[]
         : detail.filterMoves(
-      versionGroupId: selectedVersion,
-      method: activeMethod,
-      sort: _sort,
-    );
+            versionGroupId: selectedVersion,
+            method: activeMethod,
+            sort: _sort,
+          );
 
     final totalPages = moves.isEmpty ? 1 : (moves.length / pageSize).ceil();
 
@@ -209,10 +209,10 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
                       onPressed: currentPage == 0
                           ? null
                           : () {
-                        setState(() {
-                          _page = currentPage - 1;
-                        });
-                      },
+                              setState(() {
+                                _page = currentPage - 1;
+                              });
+                            },
                       icon: const Icon(Icons.chevron_left),
                     ),
 
@@ -229,10 +229,10 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
                       onPressed: currentPage + 1 >= totalPages
                           ? null
                           : () {
-                        setState(() {
-                          _page = currentPage + 1;
-                        });
-                      },
+                              setState(() {
+                                _page = currentPage + 1;
+                              });
+                            },
                       icon: const Icon(Icons.chevron_right),
                     ),
                   ],
@@ -270,7 +270,7 @@ class _PokemonMovesCardState extends State<PokemonMovesCard> {
     return Container(
       key: ValueKey(
         'move-${move.id}-${move.versionGroup.id}-'
-            '${move.learnMethodId}-${move.levelLearned}',
+        '${move.learnMethodId}-${move.levelLearned}',
       ),
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),

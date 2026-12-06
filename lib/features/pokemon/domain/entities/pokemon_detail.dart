@@ -228,7 +228,7 @@ class PokemonVariant {
 
   bool get hasShiny =>
       (shinySpriteUrl?.isNotEmpty ?? false) ||
-          (shinyArtworkUrl?.isNotEmpty ?? false);
+      (shinyArtworkUrl?.isNotEmpty ?? false);
 }
 
 // ============================================================
@@ -329,10 +329,10 @@ class PokemonDetail {
     this.shinySpriteUrl,
     this.shinyArtworkUrl,
   }) : abilities = List.unmodifiable(abilities),
-        evolutions = List.unmodifiable(evolutions),
-        variants = List.unmodifiable(variants),
-        moves = List.unmodifiable(moves),
-        matchups = List.unmodifiable(matchups);
+       evolutions = List.unmodifiable(evolutions),
+       variants = List.unmodifiable(variants),
+       moves = List.unmodifiable(moves),
+       matchups = List.unmodifiable(matchups);
 
   int get id => pokemon.id;
 
@@ -342,7 +342,7 @@ class PokemonDetail {
 
   bool get hasShiny =>
       (shinyArtworkUrl?.isNotEmpty ?? false) ||
-          (shinySpriteUrl?.isNotEmpty ?? false);
+      (shinySpriteUrl?.isNotEmpty ?? false);
 
   bool get hasEvolutions => evolutions.isNotEmpty;
 
@@ -392,8 +392,8 @@ class PokemonDetail {
 
     for (final group in groups) {
       final hasLevelUp = moves.any(
-            (move) =>
-        move.versionGroup.id == group.id && move.learnMethod == 'level-up',
+        (move) =>
+            move.versionGroup.id == group.id && move.learnMethod == 'level-up',
       );
 
       if (hasLevelUp) {

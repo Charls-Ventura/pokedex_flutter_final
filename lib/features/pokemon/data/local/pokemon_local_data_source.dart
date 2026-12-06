@@ -1,4 +1,3 @@
-
 import 'package:drift/drift.dart';
 import 'package:pokedex_flutter/core/database/app_database.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
@@ -9,40 +8,30 @@ class PokemonLocalDataSource {
 
   PokemonLocalDataSource(this.db);
 
-  // Observa una página de Pokémon de la base local.
-  Stream<List<PokemonRow>> watchCatalog({
-    int limit = 20,
-    int offset = 0,
-  }) {
+  Stream<List<PokemonRow>> watchCatalog({int limit = 20, int offset = 0}) {
     final query = db.select(db.pokemons)
-      ..orderBy([
-            (p) => OrderingTerm(expression: p.nationalDexNumber),
-      ])
+      ..orderBy([(p) => OrderingTerm(expression: p.nationalDexNumber)])
       ..limit(limit, offset: offset);
 
     return query.watch();
   }
 
-  // Observa un Pokémon específico por su ID.
   Stream<PokemonRow?> watchById(int id) {
-    final query = db.select(db.pokemons)
-      ..where((p) => p.id.equals(id));
+    final query = db.select(db.pokemons)..where((p) => p.id.equals(id));
 
     return query.watchSingleOrNull();
   }
 
-  // Consulta los tipos asociados a un Pokémon.
   Stream<List<PokemonType>> watchTypesForPokemon(int pokemonId) {
     final links = db.pokemonTypeLinks;
     final types = db.pokemonTypes;
 
-    final query = db.select(links).join([
-      innerJoin(types, types.id.equalsExp(links.typeId)),
-    ])
-      ..where(links.pokemonId.equals(pokemonId))
-      ..orderBy([
-        OrderingTerm(expression: links.slot),
-      ]);
+    final query =
+        db.select(links).join([
+            innerJoin(types, types.id.equalsExp(links.typeId)),
+          ])
+          ..where(links.pokemonId.equals(pokemonId))
+          ..orderBy([OrderingTerm(expression: links.slot)]);
 
     return query.watch().map((rows) {
       return rows.map((row) {
@@ -58,49 +47,146 @@ class PokemonLocalDataSource {
     });
   }
 
-  // Devuelve Pokémon completos, incluidos sus tipos.
-  // LIMIT se aplica a Pokémon, no a las filas de tipos.
-  Stream<List<Pokemon>> watchCatalogEntities({
-    int limit = 20,
+  Stream<List<Pokemon>> watchCatalogEntities({int limit = 20, int offset = 0}) {
+    if (limit <= 0 || offset < 0) {
+      throw ArgumentError('limit debe ser positivo y offset no negativo');
+    }
+
+    return db
+        .customSelect(
+          _catalogSql,
+          variables: [Variable.withInt(limit), Variable.withInt(offset)],
+          readsFrom: {db.pokemons, db.pokemonTypeLinks, db.pokemonTypes},
+        )
+        .watch()
+        .map(_mapRowsToPokemon);
+  }
+
+  // Búsqueda por nombre ya implementada en la fase 10.1.
+  Stream<List<Pokemon>> watchSearchByName({
+    required String name,
+    int limit = 10000,
+    int offset = 0,
+  }) {
+    return watchFilteredCatalog(name: name, limit: limit, offset: offset);
+  }
+
+  // NUEVO: filtros combinables desde SQLite.
+  Stream<List<Pokemon>> watchFilteredCatalog({
+    required String name,
+    String? type,
+    int? generation,
+    int limit = 10000,
     int offset = 0,
   }) {
     if (limit <= 0 || offset < 0) {
-      throw ArgumentError(
-        'limit debe ser positivo y offset no negativo',
-      );
+      throw ArgumentError('limit debe ser positivo y offset no negativo');
     }
 
-    return db.customSelect(
-      _catalogSql,
-      variables: [
-        Variable.withInt(limit),
-        Variable.withInt(offset),
-      ],
-      readsFrom: {
-        db.pokemons,
-        db.pokemonTypeLinks,
-        db.pokemonTypes,
-      },
-    ).watch().map(_mapRowsToPokemon);
+    final conditions = <String>[];
+    final variables = <Variable>[];
+
+    final normalizedName = name.trim();
+
+    if (normalizedName.isNotEmpty) {
+      conditions.add('instr(lower(p.name), lower(?)) > 0');
+      variables.add(Variable.withString(normalizedName));
+    }
+
+    if (type != null && type.isNotEmpty) {
+      conditions.add('''
+        EXISTS (
+          SELECT 1
+          FROM pokemon_type_links AS l2
+          INNER JOIN pokemon_types AS t2
+            ON t2.id = l2.type_id
+          WHERE l2.pokemon_id = p.id
+            AND lower(t2.name) = lower(?)
+        )
+      ''');
+
+      variables.add(Variable.withString(type));
+    }
+
+    if (generation != null) {
+      final range = _generationRange(generation);
+
+      conditions.add('p.national_dex_number BETWEEN ? AND ?');
+
+      variables.add(Variable.withInt(range.$1));
+      variables.add(Variable.withInt(range.$2));
+    }
+
+    final whereClause = conditions.isEmpty
+        ? ''
+        : 'WHERE ${conditions.join(' AND ')}';
+
+    // Primero seleccionamos los Pokémon filtrados.
+    // Después añadimos sus tipos.
+    final sql =
+        '''
+      SELECT p.id, p.national_dex_number, p.name, p.artwork_url,
+             p.sprite_url, p.updated_at, t.id AS type_id,
+             t.name AS type_name, l.slot AS type_slot
+      FROM (
+        SELECT p.*
+        FROM pokemons AS p
+        $whereClause
+        ORDER BY p.national_dex_number, p.id
+        LIMIT ? OFFSET ?
+      ) AS p
+      LEFT JOIN pokemon_type_links AS l
+        ON l.pokemon_id = p.id
+      LEFT JOIN pokemon_types AS t
+        ON t.id = l.type_id
+      ORDER BY p.national_dex_number, p.id, l.slot
+    ''';
+
+    variables.add(Variable.withInt(limit));
+    variables.add(Variable.withInt(offset));
+
+    return db
+        .customSelect(
+          sql,
+          variables: variables,
+          readsFrom: {db.pokemons, db.pokemonTypeLinks, db.pokemonTypes},
+        )
+        .watch()
+        .map(_mapRowsToPokemon);
   }
 
-  // Observa un Pokémon individual junto con sus tipos.
-  Stream<Pokemon?> watchPokemonEntityById(int id) {
-    return db.customSelect(
-      _singlePokemonSql,
-      variables: [
-        Variable.withInt(id),
-      ],
-      readsFrom: {
-        db.pokemons,
-        db.pokemonTypeLinks,
-        db.pokemonTypes,
-      },
-    ).watch().map((rows) {
-      final results = _mapRowsToPokemon(rows);
+  // Rangos por número nacional de la especie.
+  (int, int) _generationRange(int generation) {
+    return switch (generation) {
+      1 => (1, 151),
+      2 => (152, 251),
+      3 => (252, 386),
+      4 => (387, 493),
+      5 => (494, 649),
+      6 => (650, 721),
+      7 => (722, 809),
+      8 => (810, 905),
+      9 => (906, 1025),
+      _ => throw ArgumentError.value(
+        generation,
+        'generation',
+        'Generación no admitida',
+      ),
+    };
+  }
 
-      return results.isEmpty ? null : results.first;
-    });
+  Stream<Pokemon?> watchPokemonEntityById(int id) {
+    return db
+        .customSelect(
+          _singlePokemonSql,
+          variables: [Variable.withInt(id)],
+          readsFrom: {db.pokemons, db.pokemonTypeLinks, db.pokemonTypes},
+        )
+        .watch()
+        .map((rows) {
+          final results = _mapRowsToPokemon(rows);
+          return results.isEmpty ? null : results.first;
+        });
   }
 
   static const _catalogSql = '''
@@ -108,7 +194,8 @@ class PokemonLocalDataSource {
            p.sprite_url, p.updated_at, t.id AS type_id,
            t.name AS type_name, l.slot AS type_slot
     FROM (
-      SELECT * FROM pokemons
+      SELECT *
+      FROM pokemons
       ORDER BY national_dex_number, id
       LIMIT ? OFFSET ?
     ) AS p
@@ -132,26 +219,6 @@ class PokemonLocalDataSource {
     ORDER BY l.slot
   ''';
 
-
-  static const _searchSql = '''
-  SELECT p.id, p.national_dex_number, p.name, p.artwork_url,
-         p.sprite_url, p.updated_at, t.id AS type_id,
-         t.name AS type_name, l.slot AS type_slot
-  FROM (
-    SELECT *
-    FROM pokemons
-    WHERE instr(lower(name), lower(?)) > 0
-    ORDER BY national_dex_number, id
-    LIMIT ? OFFSET ?
-  ) AS p
-  LEFT JOIN pokemon_type_links AS l
-    ON l.pokemon_id = p.id
-  LEFT JOIN pokemon_types AS t
-    ON t.id = l.type_id
-  ORDER BY p.national_dex_number, p.id, l.slot
-''';
-
-
   List<Pokemon> _mapRowsToPokemon(List<QueryRow> rows) {
     final groupedTypes = <int, List<PokemonType>>{};
     final baseRows = <int, QueryRow>{};
@@ -164,23 +231,15 @@ class PokemonLocalDataSource {
       final typeName = row.readNullable<String>('type_name');
       final slot = row.readNullable<int>('type_slot');
 
-      if (typeId != null &&
-          typeName != null &&
-          slot != null) {
-        groupedTypes.putIfAbsent(id, () => []).add(
-          PokemonType(
-            id: typeId,
-            name: typeName,
-            slot: slot,
-          ),
-        );
+      if (typeId != null && typeName != null && slot != null) {
+        groupedTypes
+            .putIfAbsent(id, () => [])
+            .add(PokemonType(id: typeId, name: typeName, slot: slot));
       }
     }
 
     return baseRows.entries.map((entry) {
       final row = entry.value;
-
-      // Drift interpreta los campos y sus tipos.
       final localRow = db.pokemons.map(row.data);
 
       return Pokemon(
@@ -195,79 +254,47 @@ class PokemonLocalDataSource {
     }).toList();
   }
 
-  // Inserta o actualiza Pokémon sin duplicados.
   Future<void> upsertPokemons(List<Pokemon> pokemons) async {
     await db.transaction(() async {
       for (final pokemon in pokemons) {
         await db
             .into(db.pokemons)
             .insertOnConflictUpdate(
-          PokemonsCompanion.insert(
-            id: Value(pokemon.id),
-            nationalDexNumber: pokemon.nationalDexNumber,
-            name: pokemon.name,
-            artworkUrl: Value(pokemon.artworkUrl),
-            spriteUrl: Value(pokemon.spriteUrl),
-            updatedAt: Value(pokemon.updatedAt),
-          ),
-        );
+              PokemonsCompanion.insert(
+                id: Value(pokemon.id),
+                nationalDexNumber: pokemon.nationalDexNumber,
+                name: pokemon.name,
+                artworkUrl: Value(pokemon.artworkUrl),
+                spriteUrl: Value(pokemon.spriteUrl),
+                updatedAt: Value(pokemon.updatedAt),
+              ),
+            );
 
-        // Elimina relaciones de tipos anteriores.
-        await (db.delete(db.pokemonTypeLinks)
-          ..where(
-                (link) => link.pokemonId.equals(pokemon.id),
-          ))
-            .go();
+        await (db.delete(
+          db.pokemonTypeLinks,
+        )..where((link) => link.pokemonId.equals(pokemon.id))).go();
 
-        // Guarda los tipos actualizados.
         for (final type in pokemon.types) {
           await db
               .into(db.pokemonTypes)
               .insertOnConflictUpdate(
-            PokemonTypesCompanion.insert(
-              id: Value(type.id),
-              name: type.name,
-            ),
-          );
+                PokemonTypesCompanion.insert(
+                  id: Value(type.id),
+                  name: type.name,
+                ),
+              );
 
           await db
               .into(db.pokemonTypeLinks)
               .insert(
-            PokemonTypeLinksCompanion.insert(
-              pokemonId: pokemon.id,
-              typeId: type.id,
-              slot: type.slot,
-            ),
-          );
+                PokemonTypeLinksCompanion.insert(
+                  pokemonId: pokemon.id,
+                  typeId: type.id,
+                  slot: type.slot,
+                ),
+              );
         }
       }
     });
   }
-
-  Stream<List<Pokemon>> watchSearchByName({
-    required String name,
-    int limit = 10000,
-    int offset = 0,
-  }) {
-    if (limit <= 0 || offset < 0) {
-      throw ArgumentError(
-        'limit debe ser positivo y offset no negativo',
-      );
-    }
-
-    return db.customSelect(
-      _searchSql,
-      variables: [
-        Variable.withString(name.trim()),
-        Variable.withInt(limit),
-        Variable.withInt(offset),
-      ],
-      readsFrom: {
-        db.pokemons,
-        db.pokemonTypeLinks,
-        db.pokemonTypes,
-      },
-    ).watch().map(_mapRowsToPokemon);
-  }
-
 }
