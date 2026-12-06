@@ -231,6 +231,7 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
 
       home: CatalogPage(
         repository: pokemonRepository,
+        searchRepository: pokemonRepository,
         detailRepository: pokemonDetailRepository,
         favoriteRepository: favoriteRepository,
         automaticSync: automaticSync,

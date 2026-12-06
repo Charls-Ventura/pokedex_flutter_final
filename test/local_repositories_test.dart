@@ -146,4 +146,67 @@ void main() {
       }
     },
   );
+
+
+  test('Busca Pokémon por nombre usando solo SQLite', () async {
+    final db = AppDatabase.forTesting(
+      NativeDatabase.memory(),
+    );
+
+    try {
+      final local = PokemonLocalDataSource(db);
+      final repository = PokemonLocalRepository(local);
+
+      await local.upsertPokemons([
+        Pokemon(
+          id: 1,
+          nationalDexNumber: 1,
+          name: 'bulbasaur',
+          types: [],
+        ),
+        Pokemon(
+          id: 2,
+          nationalDexNumber: 2,
+          name: 'ivysaur',
+          types: [],
+        ),
+        Pokemon(
+          id: 3,
+          nationalDexNumber: 3,
+          name: 'venusaur',
+          types: [],
+        ),
+        Pokemon(
+          id: 25,
+          nationalDexNumber: 25,
+          name: 'pikachu',
+          types: [],
+        ),
+      ]);
+
+      final results = await repository.watchSearchByName(
+        name: 'SAUR',
+        limit: 100,
+        offset: 0,
+      ).first;
+
+      expect(results.length, 3);
+
+      expect(
+        results.map((pokemon) => pokemon.name).toList(),
+        ['bulbasaur', 'ivysaur', 'venusaur'],
+      );
+
+      final noResults = await repository.watchSearchByName(
+        name: 'mewtwo',
+        limit: 100,
+        offset: 0,
+      ).first;
+
+      expect(noResults, isEmpty);
+    } finally {
+      await db.close();
+    }
+  });
+
 }

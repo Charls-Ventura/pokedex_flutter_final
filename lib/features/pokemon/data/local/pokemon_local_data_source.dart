@@ -132,6 +132,26 @@ class PokemonLocalDataSource {
     ORDER BY l.slot
   ''';
 
+
+  static const _searchSql = '''
+  SELECT p.id, p.national_dex_number, p.name, p.artwork_url,
+         p.sprite_url, p.updated_at, t.id AS type_id,
+         t.name AS type_name, l.slot AS type_slot
+  FROM (
+    SELECT *
+    FROM pokemons
+    WHERE instr(lower(name), lower(?)) > 0
+    ORDER BY national_dex_number, id
+    LIMIT ? OFFSET ?
+  ) AS p
+  LEFT JOIN pokemon_type_links AS l
+    ON l.pokemon_id = p.id
+  LEFT JOIN pokemon_types AS t
+    ON t.id = l.type_id
+  ORDER BY p.national_dex_number, p.id, l.slot
+''';
+
+
   List<Pokemon> _mapRowsToPokemon(List<QueryRow> rows) {
     final groupedTypes = <int, List<PokemonType>>{};
     final baseRows = <int, QueryRow>{};
@@ -223,4 +243,31 @@ class PokemonLocalDataSource {
       }
     });
   }
+
+  Stream<List<Pokemon>> watchSearchByName({
+    required String name,
+    int limit = 10000,
+    int offset = 0,
+  }) {
+    if (limit <= 0 || offset < 0) {
+      throw ArgumentError(
+        'limit debe ser positivo y offset no negativo',
+      );
+    }
+
+    return db.customSelect(
+      _searchSql,
+      variables: [
+        Variable.withString(name.trim()),
+        Variable.withInt(limit),
+        Variable.withInt(offset),
+      ],
+      readsFrom: {
+        db.pokemons,
+        db.pokemonTypeLinks,
+        db.pokemonTypes,
+      },
+    ).watch().map(_mapRowsToPokemon);
+  }
+
 }
