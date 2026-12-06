@@ -6,9 +6,7 @@ void main() {
     await tester.pumpWidget(
       const Directionality(
         textDirection: TextDirection.ltr,
-        child: Center(
-          child: Text('Pokédex'),
-        ),
+        child: Center(child: Text('Pokédex')),
       ),
     );
 

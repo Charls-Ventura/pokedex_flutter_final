@@ -1,4 +1,3 @@
-
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pokedex_flutter/core/database/app_database.dart';
@@ -12,10 +11,8 @@ import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_type.da
 void main() {
   test(
     'El repositorio observa Pokémon completos, paginados y actualizados',
-        () async {
-      final db = AppDatabase.forTesting(
-        NativeDatabase.memory(),
-      );
+    () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
 
       try {
         final local = PokemonLocalDataSource(db);
@@ -27,43 +24,24 @@ void main() {
             nationalDexNumber: 1,
             name: 'bulbasaur',
             types: [
-              const PokemonType(
-                id: 12,
-                name: 'grass',
-                slot: 1,
-              ),
-              const PokemonType(
-                id: 4,
-                name: 'poison',
-                slot: 2,
-              ),
+              const PokemonType(id: 12, name: 'grass', slot: 1),
+              const PokemonType(id: 4, name: 'poison', slot: 2),
             ],
           ),
           Pokemon(
             id: 25,
             nationalDexNumber: 25,
             name: 'pikachu',
-            types: [
-              const PokemonType(
-                id: 13,
-                name: 'electric',
-                slot: 1,
-              ),
-            ],
+            types: [const PokemonType(id: 13, name: 'electric', slot: 1)],
           ),
         ]);
 
-        final page = await repository
-            .watchCatalog(limit: 1, offset: 0)
-            .first;
+        final page = await repository.watchCatalog(limit: 1, offset: 0).first;
 
         expect(page.length, 1);
         expect(page.single.name, 'bulbasaur');
 
-        expect(
-          page.single.types.map((type) => type.name),
-          ['grass', 'poison'],
-        );
+        expect(page.single.types.map((type) => type.name), ['grass', 'poison']);
 
         final nextPage = await repository
             .watchCatalog(limit: 1, offset: 1)
@@ -71,27 +49,16 @@ void main() {
 
         expect(nextPage.single.name, 'pikachu');
 
-        final emissions = repository
-            .watchById(1)
-            .take(2)
-            .toList();
+        final emissions = repository.watchById(1).take(2).toList();
 
-        await Future<void>.delayed(
-          const Duration(milliseconds: 20),
-        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
 
         await local.upsertPokemons([
           Pokemon(
             id: 1,
             nationalDexNumber: 1,
             name: 'bulbasaur',
-            types: [
-              const PokemonType(
-                id: 12,
-                name: 'grass',
-                slot: 1,
-              ),
-            ],
+            types: [const PokemonType(id: 12, name: 'grass', slot: 1)],
           ),
         ]);
 
@@ -105,108 +72,61 @@ void main() {
     },
   );
 
-  test(
-    'El repositorio de favoritos conserva operaciones locales',
-        () async {
-      final db = AppDatabase.forTesting(
-        NativeDatabase.memory(),
-      );
+  test('El repositorio de favoritos conserva operaciones locales', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
 
-      try {
-        await PokemonLocalDataSource(db).upsertPokemons([
-          Pokemon(
-            id: 25,
-            nationalDexNumber: 25,
-            name: 'pikachu',
-            types: [],
-          ),
-        ]);
+    try {
+      await PokemonLocalDataSource(db).upsertPokemons([
+        Pokemon(id: 25, nationalDexNumber: 25, name: 'pikachu', types: []),
+      ]);
 
-        final repository = FavoriteLocalRepository(
-          FavoriteLocalDataSource(db),
-        );
+      final repository = FavoriteLocalRepository(FavoriteLocalDataSource(db));
 
-        await repository.addFavorite(25);
+      await repository.addFavorite(25);
 
-        expect(
-          (await repository.watchFavorites().first)
-              .single
-              .pokemonId,
-          25,
-        );
+      expect((await repository.watchFavorites().first).single.pokemonId, 25);
 
-        await repository.removeFavorite(25);
+      await repository.removeFavorite(25);
 
-        expect(
-          await repository.watchFavorites().first,
-          isEmpty,
-        );
-      } finally {
-        await db.close();
-      }
-    },
-  );
-
+      expect(await repository.watchFavorites().first, isEmpty);
+    } finally {
+      await db.close();
+    }
+  });
 
   test('Busca Pokémon por nombre usando solo SQLite', () async {
-    final db = AppDatabase.forTesting(
-      NativeDatabase.memory(),
-    );
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
 
     try {
       final local = PokemonLocalDataSource(db);
       final repository = PokemonLocalRepository(local);
 
       await local.upsertPokemons([
-        Pokemon(
-          id: 1,
-          nationalDexNumber: 1,
-          name: 'bulbasaur',
-          types: [],
-        ),
-        Pokemon(
-          id: 2,
-          nationalDexNumber: 2,
-          name: 'ivysaur',
-          types: [],
-        ),
-        Pokemon(
-          id: 3,
-          nationalDexNumber: 3,
-          name: 'venusaur',
-          types: [],
-        ),
-        Pokemon(
-          id: 25,
-          nationalDexNumber: 25,
-          name: 'pikachu',
-          types: [],
-        ),
+        Pokemon(id: 1, nationalDexNumber: 1, name: 'bulbasaur', types: []),
+        Pokemon(id: 2, nationalDexNumber: 2, name: 'ivysaur', types: []),
+        Pokemon(id: 3, nationalDexNumber: 3, name: 'venusaur', types: []),
+        Pokemon(id: 25, nationalDexNumber: 25, name: 'pikachu', types: []),
       ]);
 
-      final results = await repository.watchSearchByName(
-        name: 'SAUR',
-        limit: 100,
-        offset: 0,
-      ).first;
+      final results = await repository
+          .watchSearchByName(name: 'SAUR', limit: 100, offset: 0)
+          .first;
 
       expect(results.length, 3);
 
-      expect(
-        results.map((pokemon) => pokemon.name).toList(),
-        ['bulbasaur', 'ivysaur', 'venusaur'],
-      );
+      expect(results.map((pokemon) => pokemon.name).toList(), [
+        'bulbasaur',
+        'ivysaur',
+        'venusaur',
+      ]);
 
-      final noResults = await repository.watchSearchByName(
-        name: 'mewtwo',
-        limit: 100,
-        offset: 0,
-      ).first;
+      final noResults = await repository
+          .watchSearchByName(name: 'mewtwo', limit: 100, offset: 0)
+          .first;
 
       expect(noResults, isEmpty);
     } finally {
       await db.close();
     }
   });
-
 }

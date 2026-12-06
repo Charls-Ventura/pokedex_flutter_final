@@ -18,6 +18,7 @@ import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_
 class PokemonDetailPage extends StatefulWidget {
   final int pokemonId;
   final String pokemonName;
+  final bool animateFromCatalog;
   final PokemonDetailRepository repository;
   final FavoriteRepository? favoriteRepository;
 
@@ -25,6 +26,7 @@ class PokemonDetailPage extends StatefulWidget {
     super.key,
     required this.pokemonId,
     required this.pokemonName,
+    this.animateFromCatalog = false,
     required this.repository,
     this.favoriteRepository,
   });
@@ -148,10 +150,10 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
       backgroundColor: _background,
       toolbarHeight: 76,
       titleSpacing: 0,
-      title: const Column(
+      title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          const Text(
             'REGISTRO POKÉMON',
             style: TextStyle(
               color: _muted,
@@ -160,10 +162,12 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
               letterSpacing: 1.5,
             ),
           ),
-          SizedBox(height: 4),
-          Text(
-            'FICHA DE CRIATURA',
-            style: TextStyle(
+          const SizedBox(height: 4),
+          PokemonNameHero(
+            pokemonId: widget.pokemonId,
+            name: widget.pokemonName,
+            enabled: widget.animateFromCatalog,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 15,
               fontWeight: FontWeight.w900,

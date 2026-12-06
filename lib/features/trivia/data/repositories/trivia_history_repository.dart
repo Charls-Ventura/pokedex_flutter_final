@@ -10,6 +10,7 @@ class TriviaHistoryStats {
   final int totalScore;
   final int totalCorrectAnswers;
   final int totalQuestions;
+  final bool hasPerfectGame;
 
   const TriviaHistoryStats({
     required this.gamesPlayed,
@@ -17,6 +18,7 @@ class TriviaHistoryStats {
     required this.totalScore,
     required this.totalCorrectAnswers,
     required this.totalQuestions,
+    this.hasPerfectGame = false,
   });
 
   double get averageScore {
@@ -201,6 +203,7 @@ class TriviaHistoryRepository {
     var totalScore = 0;
     var totalCorrectAnswers = 0;
     var totalQuestions = 0;
+    var hasPerfectGame = false;
 
     for (final game in games) {
       if (game.score > bestScore) {
@@ -210,6 +213,7 @@ class TriviaHistoryRepository {
       totalScore += game.score;
       totalCorrectAnswers += game.correctAnswers;
       totalQuestions += game.totalQuestions;
+      hasPerfectGame |= game.correctAnswers == game.totalQuestions;
     }
 
     return TriviaHistoryStats(
@@ -218,6 +222,7 @@ class TriviaHistoryRepository {
       totalScore: totalScore,
       totalCorrectAnswers: totalCorrectAnswers,
       totalQuestions: totalQuestions,
+      hasPerfectGame: hasPerfectGame,
     );
   }
 }

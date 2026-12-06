@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:pokedex_flutter/features/favorites/domain/entities/favorite.dart';
 import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_repository.dart';
 
 import '../../domain/entities/pokemon_detail.dart';
 import 'pokemon_identity_card.dart';
+import 'pokemon_share_card.dart';
 
 const pokemonShareChannel = MethodChannel('pokedex_flutter/share');
 
@@ -46,14 +48,14 @@ class PokemonActionsCard extends StatefulWidget {
   final PokemonDetail detail;
   final FavoriteRepository? favoriteRepository;
   final VoidCallback onOpenGames;
-  final Future<bool> Function(String) shareAction;
+  final Future<bool> Function(String)? shareAction;
 
   const PokemonActionsCard({
     super.key,
     required this.detail,
     this.favoriteRepository,
     required this.onOpenGames,
-    this.shareAction = sharePokemonText,
+    this.shareAction,
   });
 
   @override
@@ -114,19 +116,40 @@ class _PokemonActionsCardState extends State<PokemonActionsCard> {
     }
   }
 
-  Future<void> _share() async {
+  Future<void> _share(BuildContext buttonContext) async {
     if (_sharing) return;
 
     setState(() => _sharing = true);
 
     try {
-      final nativeShare = await widget.shareAction(
-        buildPokemonShareText(widget.detail),
-      );
-
-      if (!nativeShare) {
-        _message('Informacion copiada al portapapeles.');
+      final detail = widget.detail;
+      final shareText =
+          widget.shareAction ??
+          (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux
+              ? sharePokemonText
+              : null);
+      if (shareText != null) {
+        final nativeShare = await shareText(buildPokemonShareText(detail));
+        if (!nativeShare) {
+          _message('Informacion copiada al portapapeles.');
+        }
+        return;
       }
+
+      final box = buttonContext.findRenderObject() as RenderBox?;
+      final anchor = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size;
+      final png = await renderPokemonShareCard(detail);
+      if (!mounted) return;
+
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(png, mimeType: 'image/png')],
+          fileNameOverrides: ['pokemon-${detail.id}.png'],
+          sharePositionOrigin: anchor,
+        ),
+      );
     } catch (_) {
       _message('No se pudo compartir el Pokemon.');
     } finally {
@@ -193,11 +216,13 @@ class _PokemonActionsCardState extends State<PokemonActionsCard> {
                     },
                   ),
 
-                OutlinedButton.icon(
-                  key: const ValueKey('share-pokemon'),
-                  onPressed: _sharing ? null : _share,
-                  icon: const Icon(Icons.share),
-                  label: const Text('Compartir'),
+                Builder(
+                  builder: (buttonContext) => OutlinedButton.icon(
+                    key: const ValueKey('share-pokemon'),
+                    onPressed: _sharing ? null : () => _share(buttonContext),
+                    icon: const Icon(Icons.share),
+                    label: const Text('Compartir'),
+                  ),
                 ),
               ],
             ),
