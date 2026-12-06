@@ -15,6 +15,8 @@ import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_type.da
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_detail_repository.dart';
 import 'package:pokedex_flutter/features/pokemon/presentation/controllers/pokemon_detail_controller.dart';
 import 'package:pokedex_flutter/features/pokemon/presentation/pages/pokemon_detail_page.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _FakeRepository implements PokemonDetailRepository {
   final changes = StreamController<PokemonDetail?>.broadcast(sync: true);
@@ -102,6 +104,11 @@ class _FakeCatalogRepository implements PokemonRepository {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+  });
+
   group('Controlador Offline First del detalle', () {
     late _FakeRepository repository;
     late PokemonDetailController controller;
@@ -376,6 +383,7 @@ void main() {
     expect(find.text('PIKACHU'), findsOneWidget);
     expect(repository.refreshes, 0);
 
+    // Abrimos el detalle desde la tarjeta.
     await tester.tap(find.text('PIKACHU'));
 
     await tester.pump();
@@ -386,6 +394,8 @@ void main() {
     expect(repository.reads, 1);
     expect(repository.refreshes, 1);
 
+    // Simulamos los datos locales y completamos
+    // la actualización del repositorio.
     repository.changes.add(_detail());
     repository.pending.complete();
 
@@ -402,20 +412,28 @@ void main() {
         )
         .first;
 
+    // Bajamos hasta la información de almacenamiento.
     await tester.scrollUntilVisible(
       localData,
       200,
       scrollable: detailScrollable,
     );
 
-    await tester.pumpAndSettle();
+    // Evitamos pumpAndSettle aquí porque una animación
+    // persistente puede mantener fotogramas pendientes.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
+    // Comprobamos que aparecen los datos locales
+    // y que no se duplicaron las consultas.
     expect(localData, findsOneWidget);
     expect(repository.reads, 1);
     expect(repository.refreshes, 1);
 
+    // Regresamos realmente al catálogo.
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.byType(PokemonDetailPage), findsNothing);
     expect(find.byType(CatalogPage), findsOneWidget);
@@ -472,9 +490,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ataques de Pikachu'), findsOneWidget);
-
     expect(find.text('Thunder Shock'), findsOneWidget);
-
     expect(find.text('Poder: 40'), findsOneWidget);
 
     expect(repository.refreshes, 1);

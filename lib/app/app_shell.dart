@@ -7,11 +7,9 @@ import 'package:pokedex_flutter/features/connectivity/presentation/widgets/conne
 
 class AppShell extends StatelessWidget {
   final Widget child;
-
   final ApiHealthService healthService;
   final AutomaticSyncService automaticSync;
   final Stream<bool>? detailBusyChanges;
-
   final Stream<SyncMetadata?> paginationStream;
   final Stream<SyncMetadata?> refreshStream;
 
@@ -25,16 +23,114 @@ class AppShell extends StatelessWidget {
     required this.refreshStream,
   });
 
+  static const Color _background = Color(0xFF090B10);
+  static const Color _red = Color(0xFFE53935);
+  static const Color _deepRed = Color(0xFF9F1823);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Pokédex'), centerTitle: false),
+      backgroundColor: _background,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _buildPokedexHeader(),
+            _buildConnectivityHeader(),
+            Expanded(child: child),
+          ],
+        ),
+      ),
+    );
+  }
 
-      body: Column(
+  Widget _buildPokedexHeader() {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_red, _deepRed],
+        ),
+        border: Border(bottom: BorderSide(color: Color(0xFFFF6969), width: 2)),
+      ),
+      child: Column(
         children: [
-          _buildConnectivityHeader(),
+          // Franja tecnológica superior.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 9, 18, 0),
+            child: Row(
+              children: [
+                const Icon(Icons.circle, color: Color(0xFF71D7FF), size: 18),
+                const SizedBox(width: 8),
+                const Text(
+                  'POKÉDEX SYSTEM',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+                const Spacer(),
+                ...List.generate(
+                  3,
+                  (index) => Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(left: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF75F27D),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF75F27D)
+                              .withValues(alpha: 0.45),
+                          blurRadius: 5,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
-          Expanded(child: child),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 13),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'POKÉDEX',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2.2,
+                    ),
+                  ),
+                ),
+
+                // Emblema central del dispositivo.
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF17191F),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                  ),
+                  child: const Icon(
+                    Icons.catching_pokemon,
+                    color: Colors.white,
+                    size: 25,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

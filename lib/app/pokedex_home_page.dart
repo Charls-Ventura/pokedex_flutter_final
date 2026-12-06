@@ -42,16 +42,15 @@ class PokedexHomePage extends StatefulWidget {
 class _PokedexHomePageState extends State<PokedexHomePage> {
   int _selectedIndex = 0;
 
-  static const _red = Color(0xFFD83333);
-  static const _ink = Color(0xFF243042);
+  static const _background = Color(0xFF090B10);
+  static const _surface = Color(0xFF151820);
+  static const _red = Color(0xFFE53935);
+  static const _muted = Color(0xFFAFB6C5);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FB),
-
-      // El título general ya existe en AppShell.
-      // No colocamos otro AppBar aquí.
+      backgroundColor: _background,
       body: IndexedStack(
         index: _selectedIndex,
         children: [
@@ -72,37 +71,46 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
           ),
         ],
       ),
-
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: _red.withValues(alpha: 0.12),
-        height: 70,
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
-            color: states.contains(WidgetState.selected) ? _red : _ink,
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: _surface,
+          border: Border(top: BorderSide(color: _red, width: 2)),
+        ),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: states.contains(WidgetState.selected) ? _red : _muted,
+              ),
+            ),
+          ),
+          child: NavigationBar(
+            backgroundColor: _surface,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: _red.withValues(alpha: 0.16),
+            height: 67,
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: (index) {
+              setState(() {
+                _selectedIndex = index;
+              });
+            },
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.catching_pokemon_outlined, color: _muted),
+                selectedIcon: Icon(Icons.catching_pokemon, color: _red),
+                label: 'Pokédex',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.favorite_border, color: _muted),
+                selectedIcon: Icon(Icons.favorite, color: _red),
+                label: 'Favoritos',
+              ),
+            ],
           ),
         ),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.catching_pokemon_outlined),
-            selectedIcon: Icon(Icons.catching_pokemon, color: _red),
-            label: 'Pokédex',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            selectedIcon: Icon(Icons.favorite, color: _red),
-            label: 'Favoritos',
-          ),
-        ],
       ),
     );
   }
