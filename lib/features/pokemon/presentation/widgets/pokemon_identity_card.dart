@@ -346,3 +346,37 @@ class _PokemonIdentityCardState extends State<PokemonIdentityCard> {
     );
   }
 }
+
+/// Shared element available even before the full detail is loaded.
+class PokemonNameHero extends StatelessWidget {
+  final int pokemonId;
+  final String name;
+  final TextStyle style;
+  final bool enabled;
+
+  const PokemonNameHero({
+    super.key,
+    required this.pokemonId,
+    required this.name,
+    required this.style,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = Text(
+      name.toUpperCase(),
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+
+    if (!enabled) return label;
+
+    return Hero(
+      tag: 'catalog-pokemon-name-$pokemonId',
+      child: Material(type: MaterialType.transparency, child: label),
+    );
+  }
+}

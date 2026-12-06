@@ -58,16 +58,15 @@ remotas para mostrar los Pokémon.
 
 ## Modelo de datos
 
-La persistencia local contiene las siguientes tablas:
+SQLite/Drift almacena el catálogo, los tipos y sus relaciones, el detalle,
+favoritos, metadatos de sincronización e historial de trivia. La versión 5
+agrega `trivia_games` e índices para fecha y puntuación. Los logros se
+calculan desde las partidas guardadas. Las escrituras de sincronización
+usan UPSERT y transacciones, y las consultas reactivas usan Streams.
 
-- pokemons.
-- pokemon_types.
-- pokemon_type_links.
-- favorites.
-- sync_records.
-
-Se utilizan operaciones UPSERT, transacciones y consultas
-observables mediante Streams.
+El [modelo de datos v4](docs/fase-4-modelo-de-datos.md) describe las tablas del
+catálogo y detalle. La migración v4 → v5 conserva favoritos y los datos
+descargados antes de crear la tabla de partidas.
 
 ## Estrategia Offline-First
 
@@ -229,37 +228,55 @@ Las pruebas incluyen:
 - Persistencia offline entre reinicios.
 - Recuperación ante indisponibilidad remota.
 
-## Estado del desarrollo
+## Funcionalidades
 
-Implementado:
+- Catálogo con búsqueda local de 400 ms de debounce, filtros por tipo y
+  generación y ordenación por nombre, número y estadísticas. Las preferencias
+  de búsqueda, filtros y orden se conservan entre sesiones.
+- Detalle con estadísticas, habilidades, evoluciones, movimientos, efectividad,
+  metadatos, variantes y alternancia shiny. La transición desde el catálogo usa
+  el nombre como elemento compartido mediante Hero.
+- Favoritos locales y reactivos, con una pantalla dedicada.
+- Tarjeta Pokémon PNG de 600 × 720. En dispositivos móviles se comparte desde
+  el menú nativo. Si no carga el artwork, la tarjeta incluye un icono de
+  respaldo y los datos de la ficha. En Linux se copia un resumen de texto.
+- Trivia en español e inglés con 15 segundos por pregunta, 100 puntos por
+  acierto y hasta 10 preguntas. Requiere al menos 4 Pokémon con siluetas
+  disponibles. Si no hay suficientes imágenes en caché, intenta obtenerlas
+  antes de iniciar. La partida usa imágenes cargadas al inicio y guarda el
+  resultado en SQLite. El idioma se guarda localmente.
+- Logros calculados con el historial local. **Primer paso** se desbloquea al
+  completar una partida, **Entrenador constante** al completar cinco y
+  **Partida perfecta** al acertar todas las preguntas de una partida.
 
-- Arquitectura Feature-First.
-- Persistencia local.
-- Catálogo reactivo.
-- Integración GraphQL.
-- Paginación.
-- Sincronización avanzada.
-- Actualización de registros existentes.
-- Recuperación ante fallos remotos.
-- Indicador global.
-- Documentación arquitectónica.
+## Justificación y limitaciones
 
-Pendiente:
+- `http` permite controlar los tiempos de espera y errores de GraphQL.
+  `connectivity_plus` detecta cambios de red. Una comprobación GraphQL
+  independiente determina si el servicio está disponible.
+- Drift y SQLite permiten consultas observables, índices y escrituras
+  transaccionales. `shared_preferences` guarda opciones de la interfaz.
+- `cached_network_image` comparte la caché de imágenes entre pantallas,
+  reduce descargas repetidas y presenta un respaldo cuando falta la imagen.
+- `share_plus` envía el PNG al menú de compartir de Android o iOS.
+  `material_ui` provee los componentes Material de la interfaz.
+- El catálogo se descarga por páginas de 20. Sin conexión se consulta lo
+  descargado. Una imagen que aún no esté en caché puede requerir conexión.
+  El ranking es local al dispositivo y el selector de idioma cubre la trivia
+  y sus logros.
 
-- Ampliación del modelo de datos.
-- Detalle completo de Pokémon.
-- Actualización al abrir el detalle.
-- Búsqueda y filtros.
-- Interfaz de favoritos.
-- Trivia y gamificación.
-- Refinamiento visual.
-- Validación final de escenarios de aceptación.
+## Validación en dispositivo
+
+La [guía de aceptación](docs/pruebas-de-aceptacion.md) reúne los 16
+escenarios de la demostración y las capturas que se deben preparar.
 
 ## Documentación
 
 - [ADR-001: SQLite como fuente local](docs/ADR-001-fuente-local.md)
 - [ADR-002: Sincronización avanzada](docs/ADR-002-sincronizacion-avanzada.md)
 - [PA-08: Simulación de indisponibilidad](docs/PA-08-simulacion-api.md)
+- [Modelo de datos de la fase 4](docs/fase-4-modelo-de-datos.md)
+- [Pruebas de aceptación y evidencias](docs/pruebas-de-aceptacion.md)
 
 ## Control de versiones
 

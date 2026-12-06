@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pokedex_flutter/core/sync/automatic_sync_service.dart';
 import 'package:pokedex_flutter/core/sync/sync_metadata.dart';
@@ -13,6 +14,7 @@ import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_fil
 import 'package:pokedex_flutter/features/pokemon/presentation/pages/catalog_page.dart';
 
 import 'package:pokedex_flutter/features/trivia/presentation/pages/trivia_page.dart';
+import 'package:pokedex_flutter/features/trivia/presentation/pages/trivia_achievements_page.dart';
 import 'package:pokedex_flutter/features/trivia/data/repositories/trivia_history_repository.dart';
 
 class PokedexHomePage extends StatefulWidget {
@@ -46,10 +48,55 @@ class PokedexHomePage extends StatefulWidget {
 
 class _PokedexHomePageState extends State<PokedexHomePage> {
   int _selectedIndex = 0;
+  TriviaLanguage _triviaLanguage = TriviaLanguage.spanish;
+  bool _savingLanguage = false;
+  final _preferences = SharedPreferencesAsync();
+  static const _triviaLanguageKey = 'trivia_language';
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreTriviaLanguage();
+  }
+
+  Future<void> _restoreTriviaLanguage() async {
+    try {
+      final saved = await _preferences.getString(_triviaLanguageKey);
+      if (mounted && !_savingLanguage && saved == TriviaLanguage.english.name) {
+        setState(() => _triviaLanguage = TriviaLanguage.english);
+      }
+    } catch (error) {
+      debugPrint('No se pudo leer el idioma de la trivia: $error');
+    }
+  }
+
+  Future<void> _changeTriviaLanguage(TriviaLanguage language) async {
+    if (_savingLanguage || language == _triviaLanguage) return;
+    setState(() => _savingLanguage = true);
+    try {
+      await _preferences.setString(_triviaLanguageKey, language.name);
+      if (mounted) setState(() => _triviaLanguage = language);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _triviaLanguage.translate(
+                'No se pudo guardar el idioma.',
+                'Could not save the language.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingLanguage = false);
+    }
+  }
 
   static const _background = Color(0xFF090B10);
   static const _surface = Color(0xFF151820);
-  static const _red = Color(0xFFE53935);
+  static const _red = Color(0xFFFF6B64);
   static const _muted = Color(0xFFAFB6C5);
 
   void _selectTab(int index) {
@@ -60,19 +107,6 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
     });
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-    if (index == 3 || index == 4) {
-      final name = index == 3 ? 'Logros' : 'Ajustes';
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$name: sección en progreso'),
-          duration: const Duration(seconds: 2),
-          backgroundColor: const Color(0xFF30343E),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
   }
 
   @override
@@ -99,26 +133,48 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
             detailRepository: widget.detailRepository,
           ),
 
-          // Trivia real, conectada al catálogo local.
           TriviaPage(
             pokemonRepository: widget.pokemonRepository,
             historyRepository: widget.triviaHistoryRepository,
+            language: _triviaLanguage,
+            onLanguageChanged: _savingLanguage ? null : _changeTriviaLanguage,
           ),
 
-          const _ComingSoonPage(
-            title: 'LOGROS',
-            description:
-                'Aquí podrás consultar tus insignias, '
-                'recompensas y progreso dentro de la Pokédex.',
-            icon: Icons.military_tech_outlined,
+          TriviaAchievementsPage(
+            repository: widget.triviaHistoryRepository,
+            language: _triviaLanguage,
           ),
 
-          const _ComingSoonPage(
-            title: 'AJUSTES',
-            description:
-                'Aquí podrás administrar las preferencias '
-                'y opciones de configuración de tu Pokédex.',
-            icon: Icons.settings_outlined,
+          ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Ajustes',
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              DropdownButton<TriviaLanguage>(
+                value: _triviaLanguage,
+                dropdownColor: _surface,
+                style: const TextStyle(color: Colors.white),
+                onChanged: _savingLanguage
+                    ? null
+                    : (language) {
+                        if (language != null) _changeTriviaLanguage(language);
+                      },
+                items: const [
+                  DropdownMenuItem(
+                    value: TriviaLanguage.spanish,
+                    child: Text('Trivia · Español'),
+                  ),
+                  DropdownMenuItem(
+                    value: TriviaLanguage.english,
+                    child: Text('Trivia · English'),
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),
@@ -180,172 +236,51 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
     final isSelected = _selectedIndex == index;
 
     return Expanded(
-      child: InkWell(
-        key: ValueKey('main-tab-$index'),
-        onTap: () => _selectTab(index),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                isSelected ? (selectedIcon ?? icon) : icon,
-                color: isSelected ? _red : Colors.white,
-                size: 23,
-              ),
-
-              const SizedBox(height: 6),
-
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: isSelected ? _red : _muted,
-                    fontSize: 10,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: isSelected ? 36 : 0,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: isSelected ? _red : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ComingSoonPage extends StatelessWidget {
-  final String title;
-  final String description;
-  final IconData icon;
-
-  const _ComingSoonPage({
-    required this.title,
-    required this.description,
-    required this.icon,
-  });
-
-  static const _background = Color(0xFF090B10);
-  static const _surface = Color(0xFF181B24);
-  static const _border = Color(0xFF343946);
-  static const _red = Color(0xFFE53935);
-  static const _muted = Color(0xFFAFB6C5);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: _background,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(maxWidth: 420),
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: _border),
-            ),
+      child: Semantics(
+        selected: isSelected,
+        button: true,
+        child: InkWell(
+          key: ValueKey('main-tab-$index'),
+          onTap: () => _selectTab(index),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 96,
-                  height: 96,
-                  decoration: BoxDecoration(
-                    color: _red.withValues(alpha: 0.13),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _red.withValues(alpha: 0.5),
-                      width: 2,
-                    ),
-                  ),
-                  child: Icon(icon, color: _red, size: 48),
+                Icon(
+                  isSelected ? (selectedIcon ?? icon) : icon,
+                  color: isSelected ? _red : Colors.white,
+                  size: 23,
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 6),
 
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _red.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: _red.withValues(alpha: 0.5)),
-                  ),
-                  child: const Text(
-                    'EN PROGRESO',
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
                     style: TextStyle(
-                      color: _red,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.2,
+                      color: isSelected ? _red : _muted,
+                      fontSize: 10,
+                      fontWeight: isSelected
+                          ? FontWeight.w800
+                          : FontWeight.w600,
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 8),
 
-                Text(
-                  description,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 14,
-                    height: 1.5,
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: isSelected ? 36 : 0,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: isSelected ? _red : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                ),
-
-                const SizedBox(height: 24),
-
-                const Divider(color: _border),
-
-                const SizedBox(height: 12),
-
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.construction_rounded, size: 17, color: _muted),
-                    SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Próximamente en la Pokédex',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: _muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),

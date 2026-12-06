@@ -25,8 +25,7 @@ class TriviaQuestion {
   }
 }
 
-/// Resultado en memoria de una partida.
-/// En una etapa posterior se guardará en SQLite.
+/// Resultado de la partida que se persiste en SQLite.
 class TriviaGameResult {
   final int correctAnswers;
   final int totalQuestions;
@@ -63,7 +62,7 @@ class TriviaEngine {
 
     for (final pokemon in catalog) {
       final name = pokemon.name.trim();
-      final image = _imageFor(pokemon);
+      final image = imageUrlFor(pokemon);
 
       if (name.isEmpty || image == null) continue;
 
@@ -130,7 +129,7 @@ class TriviaEngine {
         TriviaQuestion(
           pokemonId: answer.id,
           pokemonName: answer.name,
-          imageUrl: _imageFor(answer)!,
+          imageUrl: imageUrlFor(answer)!,
           options: options,
           correctAnswerIndex: options.indexOf(answer.name),
         ),
@@ -170,7 +169,7 @@ class TriviaEngine {
     );
   }
 
-  String? _imageFor(Pokemon pokemon) {
+  String? imageUrlFor(Pokemon pokemon) {
     final candidates = [pokemon.artworkUrl, pokemon.spriteUrl];
 
     for (final candidate in candidates) {

@@ -104,6 +104,7 @@ void main() {
       expect(stats.totalQuestions, 20);
       expect(stats.averageScore, 700);
       expect(stats.accuracyPercentage, 70);
+      expect(stats.hasPerfectGame, isFalse);
     });
 
     test('Rechaza resultados inválidos', () async {
@@ -161,9 +162,9 @@ void main() {
 
         await repository.saveResult(
           result: const TriviaGameResult(
-            correctAnswers: 9,
-            totalQuestions: 10,
-            score: 900,
+            correctAnswers: 4,
+            totalQuestions: 4,
+            score: 400,
           ),
           durationSeconds: 94,
         );
@@ -180,12 +181,13 @@ void main() {
         final stats = await repository.getStats();
 
         expect(games, hasLength(1));
-        expect(games.single.score, 900);
+        expect(games.single.score, 400);
         expect(games.single.durationSeconds, 94);
 
         expect(stats.gamesPlayed, 1);
-        expect(stats.bestScore, 900);
-        expect(stats.accuracyPercentage, 90);
+        expect(stats.bestScore, 400);
+        expect(stats.accuracyPercentage, 100);
+        expect(stats.hasPerfectGame, isTrue);
       } finally {
         await reopenedDatabase.close();
       }

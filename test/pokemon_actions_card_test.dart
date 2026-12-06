@@ -10,6 +10,7 @@ import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_detail.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_type.dart';
 import 'package:pokedex_flutter/features/pokemon/presentation/widgets/pokemon_actions_card.dart';
+import 'package:pokedex_flutter/features/pokemon/presentation/widgets/pokemon_share_card.dart';
 
 class _FavoriteRepository implements FavoriteRepository {
   final changes = StreamController<List<Favorite>>.broadcast();
@@ -172,6 +173,17 @@ void main() {
     expect(sharedText, contains('Peso: 6.0 kg'));
     expect(sharedText, contains('320'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Genera una tarjeta PNG sin conexión ni imagen remota', (
+    tester,
+  ) async {
+    final bytes = await tester.runAsync(
+      () => renderPokemonShareCard(_detail()),
+    );
+
+    expect(bytes, isNotNull);
+    expect(bytes!.take(8), [137, 80, 78, 71, 13, 10, 26, 10]);
   });
 
   testWidgets('Permite acceder a los juegos y movimientos', (tester) async {

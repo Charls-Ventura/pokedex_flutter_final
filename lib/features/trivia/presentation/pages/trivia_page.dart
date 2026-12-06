@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
@@ -9,16 +9,33 @@ import 'package:pokedex_flutter/features/trivia/domain/trivia_engine.dart';
 import 'package:pokedex_flutter/features/trivia/data/repositories/trivia_history_repository.dart';
 import 'package:pokedex_flutter/core/database/app_database.dart';
 
+import '../trivia_images.dart';
+
+enum TriviaLanguage {
+  spanish,
+  english;
+
+  String translate(String spanishText, String englishText) =>
+      this == english ? englishText : spanishText;
+}
+
 enum _TriviaScreen { home, playing, results }
 
 class TriviaPage extends StatefulWidget {
   final PokemonRepository pokemonRepository;
   final TriviaHistoryRepository? historyRepository;
+  final TriviaLanguage language;
+  final ValueChanged<TriviaLanguage>? onLanguageChanged;
+  final Future<Map<int, Uint8List>> Function(TriviaEngine, List<Pokemon>)
+  loadImages;
 
   const TriviaPage({
     super.key,
     required this.pokemonRepository,
     this.historyRepository,
+    this.language = TriviaLanguage.spanish,
+    this.onLanguageChanged,
+    this.loadImages = loadTriviaImages,
   });
 
   @override
@@ -29,7 +46,8 @@ class _TriviaPageState extends State<TriviaPage> {
   static const _background = Color(0xFF090B10);
   static const _surface = Color(0xFF181B24);
   static const _border = Color(0xFF343946);
-  static const _red = Color(0xFFE53935);
+  static const _red = Color(0xFFFF6B64);
+  static const _buttonRed = Color(0xFFBE2724);
   static const _muted = Color(0xFFADB6C7);
   static const _green = Color(0xFF43C979);
   static const _gold = Color(0xFFF2C94C);
@@ -42,6 +60,9 @@ class _TriviaPageState extends State<TriviaPage> {
   _TriviaScreen _screen = _TriviaScreen.home;
 
   List<TriviaQuestion> _questions = [];
+  Map<int, Uint8List> _gameImages = const {};
+  bool _preparing = false;
+  int? _availableImages;
   final List<int?> _answers = [];
 
   int _questionIndex = 0;
@@ -63,6 +84,9 @@ class _TriviaPageState extends State<TriviaPage> {
 
   Stream<TriviaHistoryStats>? _statsStream;
   Stream<List<TriviaGameRow>>? _rankingStream;
+
+  String _t(String spanish, String english) =>
+      widget.language.translate(spanish, english);
 
   TriviaQuestion get _currentQuestion => _questions[_questionIndex];
 
@@ -120,10 +144,29 @@ class _TriviaPageState extends State<TriviaPage> {
   // CONTROL DE LA PARTIDA
   // ==================================================
 
-  void _startGame(List<Pokemon> catalog) {
-    if (!_engine.canPlay(catalog)) return;
+  Future<void> _startGame(List<Pokemon> catalog) async {
+    if (_preparing || !_engine.canPlay(catalog)) return;
+    setState(() {
+      _preparing = true;
+      _availableImages = null;
+    });
 
-    final questions = _engine.generateQuestions(catalog);
+    final candidates = _engine.eligiblePokemon(catalog);
+    final images = await widget.loadImages(_engine, candidates);
+    if (!mounted) return;
+
+    if (images.length < TriviaEngine.minimumPokemon) {
+      setState(() {
+        _preparing = false;
+        _availableImages = images.length;
+      });
+      return;
+    }
+
+    final available = candidates.where(
+      (pokemon) => images.containsKey(pokemon.id),
+    );
+    final questions = _engine.generateQuestions(available.toList());
 
     _cancelTimers();
 
@@ -133,6 +176,8 @@ class _TriviaPageState extends State<TriviaPage> {
 
     setState(() {
       _questions = questions;
+      _gameImages = images;
+      _preparing = false;
       _answers.clear();
 
       _questionIndex = 0;
@@ -287,6 +332,7 @@ class _TriviaPageState extends State<TriviaPage> {
       _screen = _TriviaScreen.home;
 
       _questions = [];
+      _gameImages = const {};
       _answers.clear();
 
       _questionIndex = 0;
@@ -389,9 +435,9 @@ class _TriviaPageState extends State<TriviaPage> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(17, 18, 17, 26),
           children: [
-            const Text(
-              'TRIVIA POKÉMON',
-              style: TextStyle(
+            Text(
+              _t('TRIVIA POKÉMON', 'POKÉMON TRIVIA'),
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
@@ -401,12 +447,34 @@ class _TriviaPageState extends State<TriviaPage> {
 
             const SizedBox(height: 5),
 
-            const Text(
-              'Demuestra cuánto conoces a las '
-              'criaturas de tu Pokédex.',
-              style: TextStyle(color: _muted, fontSize: 12),
+            Text(
+              _t(
+                'Demuestra cuánto conoces a los Pokémon.',
+                'Show how well you know your Pokémon.',
+              ),
+              style: const TextStyle(color: _muted, fontSize: 12),
             ),
 
+            if (widget.onLanguageChanged case final changeLanguage?)
+              Align(
+                alignment: Alignment.centerRight,
+                child: PopupMenuButton<TriviaLanguage>(
+                  initialValue: widget.language,
+                  tooltip: _t('Idioma de la trivia', 'Trivia language'),
+                  onSelected: changeLanguage,
+                  icon: const Icon(Icons.translate, color: Colors.white),
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: TriviaLanguage.spanish,
+                      child: Text('Español'),
+                    ),
+                    PopupMenuItem(
+                      value: TriviaLanguage.english,
+                      child: Text('English'),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 18),
 
             _panel(
@@ -429,10 +497,10 @@ class _TriviaPageState extends State<TriviaPage> {
 
                   const SizedBox(height: 17),
 
-                  const Text(
-                    '¿QUIÉN ES ESTE POKÉMON?',
+                  Text(
+                    _t('¿QUIÉN ES ESTE POKÉMON?', 'WHO’S THAT POKÉMON?'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 17,
                       fontWeight: FontWeight.w900,
@@ -441,11 +509,17 @@ class _TriviaPageState extends State<TriviaPage> {
 
                   const SizedBox(height: 10),
 
-                  const Text(
-                    'Identifica al Pokémon por su silueta '
-                    'antes de que se acabe el tiempo.',
+                  Text(
+                    _t(
+                      'Identifica al Pokémon por su silueta antes de que se acabe el tiempo.',
+                      'Identify the Pokémon by its silhouette before time runs out.',
+                    ),
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: _muted, fontSize: 12, height: 1.5),
+                    style: const TextStyle(
+                      color: _muted,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
                   ),
 
                   const SizedBox(height: 19),
@@ -453,24 +527,35 @@ class _TriviaPageState extends State<TriviaPage> {
                   Row(
                     children: [
                       _statBox(
-                        'Preguntas',
+                        _t('Preguntas', 'Questions'),
                         '$numberOfQuestions',
                         Icons.quiz_outlined,
                       ),
                       const SizedBox(width: 8),
-                      _statBox('Segundos', '15', Icons.timer_outlined),
+                      _statBox(
+                        _t('Segundos', 'Seconds'),
+                        '$_secondsPerQuestion',
+                        Icons.timer_outlined,
+                      ),
                       const SizedBox(width: 8),
-                      _statBox('Puntos/acierto', '100', Icons.stars_outlined),
+                      _statBox(
+                        _t('Puntos/acierto', 'Points per answer'),
+                        '${TriviaEngine.pointsPerCorrectAnswer}',
+                        Icons.stars_outlined,
+                      ),
                     ],
                   ),
 
                   const SizedBox(height: 17),
 
                   if (snapshot.hasError)
-                    const Text(
-                      'No se pudo consultar el catálogo local.',
+                    Text(
+                      _t(
+                        'No se pudo consultar el catálogo local.',
+                        'Could not load the local Pokédex.',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.orangeAccent),
+                      style: const TextStyle(color: Colors.orangeAccent),
                     )
                   else if (!snapshot.hasData)
                     const Padding(
@@ -479,29 +564,46 @@ class _TriviaPageState extends State<TriviaPage> {
                     )
                   else if (!canPlay)
                     Text(
-                      'Necesitas al menos cuatro Pokémon '
-                      'descargados con imagen. '
-                      'Disponibles: ${eligible.length}.',
+                      _t(
+                        'Necesitas al menos ${TriviaEngine.minimumPokemon} Pokémon guardados con imagen. Disponibles: ${eligible.length}.',
+                        'You need at least ${TriviaEngine.minimumPokemon} saved Pokémon with images. Available: ${eligible.length}.',
+                      ),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: _muted, height: 1.5),
                     ),
 
+                  if (_availableImages case final count?)
+                    Text(
+                      _t(
+                        'Hay $count siluetas disponibles. Conéctate y vuelve a intentar para cargar al menos ${TriviaEngine.minimumPokemon}.',
+                        '$count silhouettes are available. Connect and try again to load at least ${TriviaEngine.minimumPokemon}.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.orangeAccent),
+                    ),
                   const SizedBox(height: 11),
 
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
                       key: const ValueKey('trivia-start'),
-                      onPressed: canPlay ? () => _startGame(catalog) : null,
+                      onPressed: canPlay && !_preparing
+                          ? () => _startGame(catalog)
+                          : null,
                       style: FilledButton.styleFrom(
-                        backgroundColor: _red,
+                        backgroundColor: _buttonRed,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text(
-                        'COMENZAR PARTIDA',
-                        style: TextStyle(fontWeight: FontWeight.w900),
+                      label: Text(
+                        _preparing
+                            ? _t(
+                                'Preparando siluetas…',
+                                'Preparing silhouettes…',
+                              )
+                            : _t('COMENZAR PARTIDA', 'START GAME'),
+                        style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),
                   ),
@@ -516,12 +618,13 @@ class _TriviaPageState extends State<TriviaPage> {
 
             const SizedBox(height: 13),
 
-            const Text(
-              'Se utilizan Pokémon guardados localmente. '
-              'Las siluetas estarán disponibles sin conexión '
-              'cuando sus imágenes estén en caché.',
+            Text(
+              _t(
+                'La trivia utiliza Pokémon guardados. Las siluetas funcionan sin conexión cuando las imágenes están en caché.',
+                'Trivia uses saved Pokémon. Silhouettes work offline when images are cached.',
+              ),
               textAlign: TextAlign.center,
-              style: TextStyle(color: _muted, fontSize: 11, height: 1.5),
+              style: const TextStyle(color: _muted, fontSize: 11, height: 1.5),
             ),
           ],
         );
@@ -558,9 +661,9 @@ class _TriviaPageState extends State<TriviaPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'TU PROGRESO',
-                style: TextStyle(
+              Text(
+                _t('TU PROGRESO', 'YOUR PROGRESS'),
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w900,
                   fontSize: 16,
@@ -571,16 +674,20 @@ class _TriviaPageState extends State<TriviaPage> {
 
               Row(
                 children: [
-                  _statBox('Récord', '${stats.bestScore}', Icons.stars_rounded),
+                  _statBox(
+                    _t('Récord', 'Best score'),
+                    '${stats.bestScore}',
+                    Icons.stars_rounded,
+                  ),
                   const SizedBox(width: 8),
                   _statBox(
-                    'Partidas',
+                    _t('Partidas', 'Games'),
                     '${stats.gamesPlayed}',
                     Icons.sports_esports,
                   ),
                   const SizedBox(width: 8),
                   _statBox(
-                    'Precisión',
+                    _t('Precisión', 'Accuracy'),
                     '${stats.accuracyPercentage}%',
                     Icons.track_changes,
                   ),
@@ -589,9 +696,12 @@ class _TriviaPageState extends State<TriviaPage> {
 
               const SizedBox(height: 16),
 
-              const Text(
-                'MEJORES PARTIDAS',
-                style: TextStyle(color: _muted, fontWeight: FontWeight.w800),
+              Text(
+                _t('MEJORES PARTIDAS', 'TOP GAMES'),
+                style: const TextStyle(
+                  color: _muted,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
 
               const SizedBox(height: 8),
@@ -600,19 +710,24 @@ class _TriviaPageState extends State<TriviaPage> {
                 stream: _rankingStream,
                 builder: (context, rankingSnapshot) {
                   if (rankingSnapshot.hasError || snapshot.hasError) {
-                    return const Text(
-                      'No fue posible consultar el historial local.',
-                      style: TextStyle(color: Colors.orangeAccent),
+                    return Text(
+                      _t(
+                        'No fue posible consultar el historial local.',
+                        'Could not load local game history.',
+                      ),
+                      style: const TextStyle(color: Colors.orangeAccent),
                     );
                   }
 
                   final games = rankingSnapshot.data ?? <TriviaGameRow>[];
 
                   if (games.isEmpty) {
-                    return const Text(
-                      'Termina una partida para aparecer '
-                      'en el ranking.',
-                      style: TextStyle(color: _muted, fontSize: 12),
+                    return Text(
+                      _t(
+                        'Termina una partida para aparecer en el ranking.',
+                        'Finish a game to appear on the leaderboard.',
+                      ),
+                      style: const TextStyle(color: _muted, fontSize: 12),
                     );
                   }
 
@@ -641,7 +756,7 @@ class _TriviaPageState extends State<TriviaPage> {
                                     Text(
                                       '${games[index].correctAnswers}/'
                                       '${games[index].totalQuestions} '
-                                      'aciertos',
+                                      '${_t('aciertos', 'correct')}',
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w700,
@@ -696,7 +811,7 @@ class _TriviaPageState extends State<TriviaPage> {
         children: [
           Expanded(
             child: _buildHeaderMetric(
-              label: 'PREGUNTA',
+              label: _t('PREGUNTA', 'QUESTION'),
               value: '${_questionIndex + 1}/${_questions.length}',
               alignment: CrossAxisAlignment.start,
               color: Colors.white,
@@ -707,7 +822,7 @@ class _TriviaPageState extends State<TriviaPage> {
 
           Expanded(
             child: _buildHeaderMetric(
-              label: 'TIEMPO',
+              label: _t('TIEMPO', 'TIME'),
               value: '${_secondsRemaining}s',
               alignment: CrossAxisAlignment.center,
               color: _secondsRemaining <= 5 ? _red : Colors.white,
@@ -719,7 +834,7 @@ class _TriviaPageState extends State<TriviaPage> {
 
           Expanded(
             child: _buildHeaderMetric(
-              label: 'PUNTUACIÓN',
+              label: _t('PUNTUACIÓN', 'SCORE'),
               value: '$_score/$_maximumScore',
               alignment: CrossAxisAlignment.end,
               color: _gold,
@@ -798,38 +913,32 @@ class _TriviaPageState extends State<TriviaPage> {
 
           Padding(
             padding: const EdgeInsets.all(13),
-            child: CachedNetworkImage(
-              key: ValueKey('trivia-image-${question.pokemonId}'),
-              imageUrl: question.imageUrl,
-              fit: BoxFit.contain,
-              imageBuilder: (context, imageProvider) {
-                final image = Image(image: imageProvider, fit: BoxFit.contain);
-
-                if (_answered) return image;
-
-                return ColorFiltered(
-                  colorFilter: const ColorFilter.mode(
-                    Color(0xFF05070B),
-                    BlendMode.srcIn,
-                  ),
-                  child: image,
-                );
-              },
-              placeholder: (context, url) => const Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
+            child: ColorFiltered(
+              colorFilter: ColorFilter.mode(
+                const Color(0xFF05070B),
+                _answered ? BlendMode.dst : BlendMode.srcIn,
               ),
-              errorWidget: (context, url, error) => const Center(
-                child: Icon(Icons.catching_pokemon, color: _muted, size: 65),
+              child: Image.memory(
+                _gameImages[question.pokemonId]!,
+                key: ValueKey('trivia-image-${question.pokemonId}'),
+                semanticLabel: _answered
+                    ? _formatName(question.correctAnswer)
+                    : _t('Silueta de Pokémon', 'Pokémon silhouette'),
+                fit: BoxFit.contain,
+                cacheWidth: 480,
+                errorBuilder: (context, error, stackTrace) => const Center(
+                  child: Icon(Icons.catching_pokemon, color: _muted, size: 65),
+                ),
               ),
             ),
           ),
 
-          const Positioned(
+          Positioned(
             top: 10,
             left: 12,
             child: Text(
-              'IDENTIFICA LA SILUETA',
-              style: TextStyle(
+              _t('IDENTIFICA LA SILUETA', 'IDENTIFY THE SILHOUETTE'),
+              style: const TextStyle(
                 color: _muted,
                 fontSize: 9,
                 fontWeight: FontWeight.w800,
@@ -963,12 +1072,12 @@ class _TriviaPageState extends State<TriviaPage> {
         _selectedAnswer != null && question.isCorrect(_selectedAnswer!);
 
     final feedback = !_answered
-        ? '¿Quién es este Pokémon?'
+        ? _t('¿Quién es este Pokémon?', 'Who’s that Pokémon?')
         : _selectedAnswer == null
-        ? '¡Se acabó el tiempo!'
+        ? _t('¡Se acabó el tiempo!', 'Time’s up!')
         : isCorrect
-        ? '¡Respuesta correcta!'
-        : 'Respuesta incorrecta';
+        ? _t('¡Respuesta correcta!', 'Correct!')
+        : _t('Respuesta incorrecta', 'Incorrect');
 
     return ListView(
       key: const ValueKey('trivia-game'),
@@ -999,7 +1108,10 @@ class _TriviaPageState extends State<TriviaPage> {
         if (_answered) ...[
           const SizedBox(height: 3),
           Text(
-            'Era ${_formatName(question.correctAnswer)}',
+            _t(
+              'Era ${_formatName(question.correctAnswer)}',
+              'It was ${_formatName(question.correctAnswer)}',
+            ),
             textAlign: TextAlign.center,
             style: const TextStyle(color: _muted, fontSize: 11),
           ),
@@ -1018,9 +1130,9 @@ class _TriviaPageState extends State<TriviaPage> {
             visualDensity: VisualDensity.compact,
           ),
           icon: const Icon(Icons.close_rounded, size: 17),
-          label: const Text(
-            'Salir de la partida',
-            style: TextStyle(fontSize: 12),
+          label: Text(
+            _t('Salir de la partida', 'Leave game'),
+            style: const TextStyle(fontSize: 12),
           ),
         ),
       ],
@@ -1036,12 +1148,12 @@ class _TriviaPageState extends State<TriviaPage> {
     final percentage = (result.accuracy * 100).round();
 
     final message = percentage == 100
-        ? '¡Maestro Pokémon!'
+        ? _t('¡Maestro Pokémon!', 'Pokémon Master!')
         : percentage >= 70
-        ? '¡Muy buen trabajo!'
+        ? _t('¡Muy buen trabajo!', 'Great job!')
         : percentage >= 40
-        ? '¡Vas por buen camino!'
-        : '¡Sigue entrenando!';
+        ? _t('¡Vas por buen camino!', 'You’re on the right track!')
+        : _t('¡Sigue entrenando!', 'Keep training!');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
@@ -1078,9 +1190,9 @@ class _TriviaPageState extends State<TriviaPage> {
 
               const SizedBox(height: 7),
 
-              const Text(
-                'PARTIDA FINALIZADA',
-                style: TextStyle(
+              Text(
+                _t('PARTIDA FINALIZADA', 'GAME COMPLETE'),
+                style: const TextStyle(
                   color: _muted,
                   fontSize: 11,
                   letterSpacing: 1.2,
@@ -1100,9 +1212,12 @@ class _TriviaPageState extends State<TriviaPage> {
                 ),
               ),
 
-              const Text(
-                'PUNTOS',
-                style: TextStyle(color: _muted, fontWeight: FontWeight.w800),
+              Text(
+                _t('PUNTOS', 'POINTS'),
+                style: const TextStyle(
+                  color: _muted,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
 
               const SizedBox(height: 20),
@@ -1110,18 +1225,22 @@ class _TriviaPageState extends State<TriviaPage> {
               Row(
                 children: [
                   _statBox(
-                    'Aciertos',
+                    _t('Aciertos', 'Correct answers'),
                     '${result.correctAnswers}',
                     Icons.check_circle_outline,
                   ),
                   const SizedBox(width: 8),
                   _statBox(
-                    'Preguntas',
+                    _t('Preguntas', 'Questions'),
                     '${result.totalQuestions}',
                     Icons.quiz_outlined,
                   ),
                   const SizedBox(width: 8),
-                  _statBox('Precisión', '$percentage%', Icons.track_changes),
+                  _statBox(
+                    _t('Precisión', 'Accuracy'),
+                    '$percentage%',
+                    Icons.track_changes,
+                  ),
                 ],
               ),
 
@@ -1133,12 +1252,12 @@ class _TriviaPageState extends State<TriviaPage> {
                   key: const ValueKey('trivia-play-again'),
                   onPressed: _goHome,
                   style: FilledButton.styleFrom(
-                    backgroundColor: _red,
+                    backgroundColor: _buttonRed,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   icon: const Icon(Icons.replay_rounded),
-                  label: const Text('JUGAR NUEVAMENTE'),
+                  label: Text(_t('JUGAR NUEVAMENTE', 'PLAY AGAIN')),
                 ),
               ),
 
@@ -1147,14 +1266,24 @@ class _TriviaPageState extends State<TriviaPage> {
               if (widget.historyRepository != null)
                 Text(
                   _savingResult
-                      ? 'Guardando partida en este dispositivo...'
+                      ? _t(
+                          'Guardando partida en este dispositivo...',
+                          'Saving the game on this device...',
+                        )
                       : _saveFailed
-                      ? 'No se pudo guardar la partida. '
-                            'El resultado sigue visible.'
+                      ? _t(
+                          'No se pudo guardar la partida. El resultado sigue visible.',
+                          'Could not save the game. The result is still visible.',
+                        )
                       : _resultSaved
-                      ? 'Partida guardada. Consulta '
-                            'tu récord y ranking al volver.'
-                      : 'Historial local disponible.',
+                      ? _t(
+                          'Partida guardada. Consulta tu récord y ranking al volver.',
+                          'Game saved. Go back to see your record and leaderboard.',
+                        )
+                      : _t(
+                          'Historial local disponible.',
+                          'Local game history available.',
+                        ),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: _saveFailed ? Colors.orangeAccent : _muted,

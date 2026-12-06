@@ -15,6 +15,7 @@ import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_fil
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_search_repository.dart';
 
+import '../widgets/pokemon_identity_card.dart' show PokemonNameHero;
 import '../widgets/pokemon_type_badge.dart';
 import 'pokemon_detail_page.dart';
 
@@ -652,6 +653,7 @@ class _CatalogPageState extends State<CatalogPage> {
                     builder: (_) => PokemonDetailPage(
                       pokemonId: pokemon.id,
                       pokemonName: pokemon.name,
+                      animateFromCatalog: true,
                       repository: widget.detailRepository!,
                       favoriteRepository: widget.favoriteRepository,
                     ),
@@ -707,6 +709,7 @@ class _CatalogPageState extends State<CatalogPage> {
                     else
                       CachedNetworkImage(
                         imageUrl: imageUrl,
+                        memCacheWidth: 480,
                         fit: BoxFit.contain,
                         placeholder: (context, url) => const Center(
                           child: CircularProgressIndicator(
@@ -728,11 +731,9 @@ class _CatalogPageState extends State<CatalogPage> {
 
               const SizedBox(height: 4),
 
-              Text(
-                pokemon.name.toUpperCase(),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              PokemonNameHero(
+                pokemonId: pokemon.id,
+                name: pokemon.name,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 11,
@@ -827,6 +828,8 @@ class _CatalogPageState extends State<CatalogPage> {
         // Las tarjetas tienen espacio adicional
         // para dos tipos colocados en dos filas.
         final ratio = columns == 2 ? 0.72 : 0.56;
+        final textGrowth = (MediaQuery.textScalerOf(context).scale(12) - 12)
+            .clamp(0.0, 36.0);
 
         return CustomScrollView(
           slivers: [
@@ -851,6 +854,12 @@ class _CatalogPageState extends State<CatalogPage> {
                         mainAxisSpacing: 10,
                         crossAxisSpacing: 10,
                         childAspectRatio: ratio,
+                        mainAxisExtent: textGrowth > 0
+                            ? (width - 24 - (columns - 1) * 10) /
+                                      columns /
+                                      ratio +
+                                  textGrowth * 4
+                            : null,
                       ),
                       delegate: SliverChildBuilderDelegate((context, index) {
                         return _buildPokemonCard(section.pokemons[index]);
