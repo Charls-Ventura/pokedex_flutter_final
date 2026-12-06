@@ -4,8 +4,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/app_shell.dart';
-import 'features/favorites/data/local/favorite_local_data_source.dart';
-import 'features/favorites/data/repositories/favorite_local_repository.dart';
+import 'app/pokedex_home_page.dart';
+
 import 'core/database/app_database.dart';
 import 'core/network/api_health_service.dart';
 import 'core/network/graphql_client.dart';
@@ -15,14 +15,17 @@ import 'core/sync/retry_policy.dart';
 import 'core/sync/sync_coordinator.dart';
 import 'core/sync/sync_metadata.dart';
 import 'core/sync/sync_metadata_local_data_source.dart';
+
+import 'features/favorites/data/local/favorite_local_data_source.dart';
+import 'features/favorites/data/repositories/favorite_local_repository.dart';
+
 import 'features/pokemon/data/local/pokemon_local_data_source.dart';
 import 'features/pokemon/data/local/pokemon_detail_local_data_source.dart';
 import 'features/pokemon/data/local/pokemon_detail_reader.dart';
 import 'features/pokemon/data/remote/pokemon_detail_snapshot_remote_data_source.dart';
-import 'features/pokemon/data/repositories/pokemon_detail_repository_impl.dart';
 import 'features/pokemon/data/remote/pokemon_remote_data_source.dart';
+import 'features/pokemon/data/repositories/pokemon_detail_repository_impl.dart';
 import 'features/pokemon/data/repositories/pokemon_local_repository.dart';
-import 'features/pokemon/presentation/pages/catalog_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -167,7 +170,6 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
     switch (state) {
       case AppLifecycleState.resumed:
         unawaited(automaticSync.resume());
-
         apiHealthService.resumeMonitoring();
 
       case AppLifecycleState.inactive:
@@ -177,7 +179,6 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         automaticSync.pause();
-
         apiHealthService.pauseMonitoring();
     }
   }
@@ -229,8 +230,8 @@ class _PokedexAppState extends State<PokedexApp> with WidgetsBindingObserver {
         );
       },
 
-      home: CatalogPage(
-        repository: pokemonRepository,
+      home: PokedexHomePage(
+        pokemonRepository: pokemonRepository,
         searchRepository: pokemonRepository,
         filterRepository: pokemonRepository,
         detailRepository: pokemonDetailRepository,
