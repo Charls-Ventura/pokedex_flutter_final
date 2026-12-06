@@ -8,19 +8,21 @@ import 'package:pokedex_flutter/core/sync/sync_metadata.dart';
 
 import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_repository.dart';
 
+import 'package:pokedex_flutter/features/pokemon/data/local/catalog_preferences_store.dart';
+
+import 'package:pokedex_flutter/features/pokemon/domain/entities/catalog_preferences.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/entities/pokemon_sort_order.dart';
 
-import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_detail_repository.dart';
-import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_search_repository.dart';
 import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_filter_repository.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_repository.dart';
+import 'package:pokedex_flutter/features/pokemon/domain/repositories/pokemon_search_repository.dart';
 
 import 'pokemon_detail_page.dart';
 
 class CatalogPage extends StatefulWidget {
   final PokemonRepository repository;
-
   final PokemonDetailRepository? detailRepository;
   final FavoriteRepository? favoriteRepository;
   final PokemonSearchRepository? searchRepository;
@@ -48,17 +50,26 @@ class CatalogPage extends StatefulWidget {
 }
 
 class _CatalogPageState extends State<CatalogPage> {
-  // El catálogo sigue leyendo solamente SQLite.
   late Stream<List<Pokemon>> catalogStream;
 
-  // Búsqueda y filtros actuales.
+  late final TextEditingController _searchController;
+  late final CatalogPreferencesStore _preferencesStore;
+
   Timer? _searchDebounce;
+
   String _searchQuery = '';
   String? _selectedType;
   int? _selectedGeneration;
 
-  // Nueva ordenación.
   PokemonSortOrder _selectedSort = PokemonSortOrder.numberAsc;
+
+  // Evita mostrar controles con valores incorrectos
+  // mientras se cargan las preferencias.
+  bool _preferencesLoaded = false;
+
+  // Serializa los guardados para que una escritura
+  // anterior no sobrescriba una preferencia más nueva.
+  Future<void> _pendingSave = Future<void>.value();
 
   static const Map<String, String> _types = {
     'normal': 'Normal',
@@ -104,20 +115,71 @@ class _CatalogPageState extends State<CatalogPage> {
   void initState() {
     super.initState();
 
+    _searchController = TextEditingController();
+    _preferencesStore = CatalogPreferencesStore();
+
+    // SQLite continúa siendo la fuente de verdad.
     catalogStream = widget.repository.watchCatalog(limit: 10000, offset: 0);
+
+    // Restaurar las preferencias guardadas.
+    unawaited(_restorePreferences());
   }
 
   // --------------------------------------------------
-  // ACTUALIZAR LA CONSULTA LOCAL
+  // RESTAURAR PREFERENCIAS
+  // --------------------------------------------------
+
+  Future<void> _restorePreferences() async {
+    final saved = await _preferencesStore.load();
+
+    if (!mounted) return;
+
+    _searchController.text = saved.search;
+
+    _searchQuery = saved.search.trim();
+    _selectedType = saved.type;
+    _selectedGeneration = saved.generation;
+    _selectedSort = saved.sort;
+
+    _preferencesLoaded = true;
+
+    _updateCatalogStream();
+  }
+
+  // --------------------------------------------------
+  // GUARDAR PREFERENCIAS
+  // --------------------------------------------------
+
+  void _savePreferences() {
+    if (!_preferencesLoaded) return;
+
+    final preferences = CatalogPreferences(
+      search: _searchController.text.trim(),
+      type: _selectedType,
+      generation: _selectedGeneration,
+      sort: _selectedSort,
+    );
+
+    _pendingSave = _pendingSave
+        .then((_) {
+          return _preferencesStore.save(preferences);
+        })
+        .catchError((Object error, StackTrace stackTrace) {
+          debugPrint('No se pudieron guardar las preferencias: $error');
+        });
+  }
+
+  // --------------------------------------------------
+  // ACTUALIZAR CONSULTA DEL CATÁLOGO
   // --------------------------------------------------
 
   void _updateCatalogStream() {
     setState(() {
       if (!_isFiltering && !_hasCustomSort) {
-        // Consulta normal cuando no se aplican criterios.
+        // Catálogo sin criterios especiales.
         catalogStream = widget.repository.watchCatalog(limit: 10000, offset: 0);
       } else if (widget.filterRepository != null) {
-        // Combina búsqueda, filtros y ordenación.
+        // Búsqueda, filtros y ordenación combinados.
         catalogStream = widget.filterRepository!.watchFilteredCatalog(
           name: _searchQuery,
           type: _selectedType,
@@ -139,7 +201,7 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   // --------------------------------------------------
-  // BÚSQUEDA CON DEBOUNCE
+  // BÚSQUEDA CON DEBOUNCE DE 400 MS
   // --------------------------------------------------
 
   void _onSearchChanged(String value) {
@@ -150,32 +212,43 @@ class _CatalogPageState extends State<CatalogPage> {
 
       final query = value.trim();
 
-      if (_searchQuery == query) return;
+      if (_searchQuery != query) {
+        _searchQuery = query;
+        _updateCatalogStream();
+      }
 
-      _searchQuery = query;
-
-      _updateCatalogStream();
+      _savePreferences();
     });
   }
 
   // --------------------------------------------------
-  // CAMBIOS DE FILTROS
+  // CAMBIAR FILTROS
   // --------------------------------------------------
 
   void _onTypeChanged(String? value) {
-    _selectedType = value == 'all' ? null : value;
+    final newType = value == 'all' ? null : value;
+
+    if (_selectedType == newType) return;
+
+    _selectedType = newType;
 
     _updateCatalogStream();
+    _savePreferences();
   }
 
   void _onGenerationChanged(int? value) {
-    _selectedGeneration = value == 0 ? null : value;
+    final newGeneration = value == 0 ? null : value;
+
+    if (_selectedGeneration == newGeneration) return;
+
+    _selectedGeneration = newGeneration;
 
     _updateCatalogStream();
+    _savePreferences();
   }
 
   // --------------------------------------------------
-  // CAMBIO DE ORDENACIÓN
+  // CAMBIAR ORDENACIÓN
   // --------------------------------------------------
 
   void _onSortChanged(PokemonSortOrder? value) {
@@ -184,11 +257,23 @@ class _CatalogPageState extends State<CatalogPage> {
     _selectedSort = value;
 
     _updateCatalogStream();
+    _savePreferences();
   }
+
+  // --------------------------------------------------
+  // LIBERAR RECURSOS
+  // --------------------------------------------------
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+
+    // Captura el último texto, incluso si el usuario
+    // salió antes de completarse el debounce.
+    _savePreferences();
+
+    _searchController.dispose();
+
     super.dispose();
   }
 
@@ -200,6 +285,7 @@ class _CatalogPageState extends State<CatalogPage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: TextField(
+        controller: _searchController,
         enabled:
             widget.searchRepository != null || widget.filterRepository != null,
         onChanged: _onSearchChanged,
@@ -234,12 +320,12 @@ class _CatalogPageState extends State<CatalogPage> {
                 value: 'all',
                 child: Text('Todos los tipos'),
               ),
-              ..._types.entries.map((entry) {
-                return DropdownMenuItem<String>(
+              ..._types.entries.map(
+                (entry) => DropdownMenuItem<String>(
                   value: entry.key,
                   child: Text(entry.value),
-                );
-              }),
+                ),
+              ),
             ],
           ),
 
@@ -253,12 +339,12 @@ class _CatalogPageState extends State<CatalogPage> {
                 value: 0,
                 child: Text('Todas las generaciones'),
               ),
-              ..._generations.entries.map((entry) {
-                return DropdownMenuItem<int>(
+              ..._generations.entries.map(
+                (entry) => DropdownMenuItem<int>(
                   value: entry.key,
                   child: Text(entry.value),
-                );
-              }),
+                ),
+              ),
             ],
           ),
 
@@ -269,6 +355,7 @@ class _CatalogPageState extends State<CatalogPage> {
                 _selectedGeneration = null;
 
                 _updateCatalogStream();
+                _savePreferences();
               },
               icon: const Icon(Icons.filter_alt_off),
               label: const Text('Limpiar filtros'),
@@ -288,11 +375,8 @@ class _CatalogPageState extends State<CatalogPage> {
       child: Row(
         children: [
           const Icon(Icons.sort, size: 20),
-
           const SizedBox(width: 8),
-
           const Text('Ordenar:'),
-
           const SizedBox(width: 12),
 
           Expanded(
@@ -342,122 +426,126 @@ class _CatalogPageState extends State<CatalogPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Column(
-        children: [
-          _buildSearchField(),
-          _buildFilters(),
-          _buildSortControl(),
+      body: !_preferencesLoaded
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                _buildSearchField(),
+                _buildFilters(),
+                _buildSortControl(),
 
-          Expanded(
-            child: StreamBuilder<List<Pokemon>>(
-              stream: catalogStream,
-              builder: (context, catalogSnapshot) {
-                if (catalogSnapshot.hasError) {
-                  return const Center(
-                    child: Text('Error al consultar la base de datos local.'),
-                  );
-                }
-
-                if (!catalogSnapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                final pokemons = catalogSnapshot.data!;
-
-                return StreamBuilder<SyncMetadata?>(
-                  stream: widget.paginationStream,
-                  builder: (context, paginationSnapshot) {
-                    return StreamBuilder<SyncMetadata?>(
-                      stream: widget.refreshStream,
-                      builder: (context, refreshSnapshot) {
-                        if (paginationSnapshot.hasError ||
-                            refreshSnapshot.hasError) {
-                          return const Center(
-                            child: Text(
-                              'No se pudo consultar el estado '
-                              'de sincronización.',
-                            ),
-                          );
-                        }
-
-                        return StreamBuilder<bool>(
-                          stream: widget.automaticSync.busyChanges,
-                          initialData: widget.automaticSync.isBusy,
-                          builder: (context, busySnapshot) {
-                            final pagination = paginationSnapshot.data;
-
-                            final refresh = refreshSnapshot.data;
-
-                            final busy = busySnapshot.data ?? false;
-
-                            final hasMore =
-                                pagination?.status != SyncStatus.exhausted;
-
-                            final failed =
-                                pagination?.status == SyncStatus.failed ||
-                                refresh?.status == SyncStatus.failed;
-
-                            // Sin resultados al buscar o filtrar.
-                            if (pokemons.isEmpty && _isFiltering) {
-                              return _buildFilteredEmptyState();
-                            }
-
-                            // Sin Pokémon almacenados.
-                            if (pokemons.isEmpty) {
-                              return _buildEmptyState(
-                                busy: busy,
-                                failed: failed,
-                              );
-                            }
-
-                            return Column(
-                              children: [
-                                if (failed && !busy && !_isFiltering)
-                                  _buildErrorMessage(),
-
-                                if (busy) const LinearProgressIndicator(),
-
-                                Expanded(
-                                  child: ListView.builder(
-                                    itemCount: pokemons.length,
-                                    itemBuilder: (context, index) {
-                                      return _buildPokemonCard(pokemons[index]);
-                                    },
-                                  ),
-                                ),
-
-                                // La paginación sigue disponible
-                                // si solo cambiamos la ordenación.
-                                if (!_isFiltering)
-                                  _buildPaginationControls(
-                                    busy: busy,
-                                    hasMore: hasMore,
-                                  )
-                                else
-                                  const Padding(
-                                    padding: EdgeInsets.all(8),
-                                    child: Text(
-                                      'Resultados del catálogo local',
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
+                Expanded(
+                  child: StreamBuilder<List<Pokemon>>(
+                    stream: catalogStream,
+                    builder: (context, catalogSnapshot) {
+                      if (catalogSnapshot.hasError) {
+                        return const Center(
+                          child: Text(
+                            'Error al consultar '
+                            'la base de datos local.',
+                          ),
                         );
-                      },
-                    );
-                  },
-                );
-              },
+                      }
+
+                      if (!catalogSnapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+
+                      final pokemons = catalogSnapshot.data!;
+
+                      return StreamBuilder<SyncMetadata?>(
+                        stream: widget.paginationStream,
+                        builder: (context, paginationSnapshot) {
+                          return StreamBuilder<SyncMetadata?>(
+                            stream: widget.refreshStream,
+                            builder: (context, refreshSnapshot) {
+                              if (paginationSnapshot.hasError ||
+                                  refreshSnapshot.hasError) {
+                                return const Center(
+                                  child: Text(
+                                    'No se pudo consultar el estado '
+                                    'de sincronización.',
+                                  ),
+                                );
+                              }
+
+                              return StreamBuilder<bool>(
+                                stream: widget.automaticSync.busyChanges,
+                                initialData: widget.automaticSync.isBusy,
+                                builder: (context, busySnapshot) {
+                                  final pagination = paginationSnapshot.data;
+
+                                  final refresh = refreshSnapshot.data;
+
+                                  final busy = busySnapshot.data ?? false;
+
+                                  final hasMore =
+                                      pagination?.status !=
+                                      SyncStatus.exhausted;
+
+                                  final failed =
+                                      pagination?.status == SyncStatus.failed ||
+                                      refresh?.status == SyncStatus.failed;
+
+                                  if (pokemons.isEmpty && _isFiltering) {
+                                    return _buildFilteredEmptyState();
+                                  }
+
+                                  if (pokemons.isEmpty) {
+                                    return _buildEmptyState(
+                                      busy: busy,
+                                      failed: failed,
+                                    );
+                                  }
+
+                                  return Column(
+                                    children: [
+                                      if (failed && !busy && !_isFiltering)
+                                        _buildErrorMessage(),
+
+                                      if (busy) const LinearProgressIndicator(),
+
+                                      Expanded(
+                                        child: ListView.builder(
+                                          itemCount: pokemons.length,
+                                          itemBuilder: (context, index) {
+                                            return _buildPokemonCard(
+                                              pokemons[index],
+                                            );
+                                          },
+                                        ),
+                                      ),
+
+                                      if (!_isFiltering)
+                                        _buildPaginationControls(
+                                          busy: busy,
+                                          hasMore: hasMore,
+                                        )
+                                      else
+                                        const Padding(
+                                          padding: EdgeInsets.all(8),
+                                          child: Text(
+                                            'Resultados del catálogo local',
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 
   // --------------------------------------------------
-  // SIN COINCIDENCIAS DE BÚSQUEDA O FILTROS
+  // SIN RESULTADOS DE BÚSQUEDA O FILTROS
   // --------------------------------------------------
 
   Widget _buildFilteredEmptyState() {
@@ -468,17 +556,13 @@ class _CatalogPageState extends State<CatalogPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(Icons.search_off, size: 64),
-
             SizedBox(height: 16),
-
             Text(
               'No encontramos Pokémon con estos criterios '
               'entre los que tienes descargados.',
               textAlign: TextAlign.center,
             ),
-
             SizedBox(height: 12),
-
             Text(
               'Prueba con otro nombre, tipo o generación.',
               textAlign: TextAlign.center,
@@ -500,9 +584,7 @@ class _CatalogPageState extends State<CatalogPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(),
-
             SizedBox(height: 16),
-
             Text('Cargando Pokémon...'),
           ],
         ),
@@ -516,9 +598,7 @@ class _CatalogPageState extends State<CatalogPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.catching_pokemon, size: 64),
-
             const SizedBox(height: 12),
-
             Text(
               failed
                   ? 'No se pudo descargar el catálogo. '
@@ -526,9 +606,7 @@ class _CatalogPageState extends State<CatalogPage> {
                   : 'Todavía no hay Pokémon guardados.',
               textAlign: TextAlign.center,
             ),
-
             const SizedBox(height: 16),
-
             ElevatedButton(
               onPressed: () {
                 widget.automaticSync.requestSync();
@@ -564,7 +642,7 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   // --------------------------------------------------
-  // TARJETAS Y NAVEGACIÓN AL DETALLE
+  // TARJETAS DE POKÉMON
   // --------------------------------------------------
 
   Widget _buildPokemonCard(Pokemon pokemon) {
