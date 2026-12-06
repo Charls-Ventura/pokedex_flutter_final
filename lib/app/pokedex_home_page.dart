@@ -42,12 +42,16 @@ class PokedexHomePage extends StatefulWidget {
 class _PokedexHomePageState extends State<PokedexHomePage> {
   int _selectedIndex = 0;
 
+  static const _red = Color(0xFFD83333);
+  static const _ink = Color(0xFF243042);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_selectedIndex == 0 ? 'Pokédex' : 'Mis favoritos'),
-      ),
+      backgroundColor: const Color(0xFFF5F7FB),
+
+      // El título general ya existe en AppShell.
+      // No colocamos otro AppBar aquí.
       body: IndexedStack(
         index: _selectedIndex,
         children: [
@@ -68,21 +72,34 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
           ),
         ],
       ),
+
       bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: _red.withValues(alpha: 0.12),
+        height: 70,
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
           setState(() {
             _selectedIndex = index;
           });
         },
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            color: states.contains(WidgetState.selected) ? _red : _ink,
+          ),
+        ),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.catching_pokemon),
+            icon: Icon(Icons.catching_pokemon_outlined),
+            selectedIcon: Icon(Icons.catching_pokemon, color: _red),
             label: 'Pokédex',
           ),
           NavigationDestination(
             icon: Icon(Icons.favorite_border),
-            selectedIcon: Icon(Icons.favorite),
+            selectedIcon: Icon(Icons.favorite, color: _red),
             label: 'Favoritos',
           ),
         ],
