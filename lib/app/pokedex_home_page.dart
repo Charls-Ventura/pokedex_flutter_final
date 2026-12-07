@@ -47,35 +47,68 @@ class PokedexHomePage extends StatefulWidget {
 }
 
 class _PokedexHomePageState extends State<PokedexHomePage> {
+  // --------------------------------------------------
+  // NAVEGACIÓN PRINCIPAL
+  // --------------------------------------------------
+
   int _selectedIndex = 0;
+
+  // --------------------------------------------------
+  // IDIOMA DE TRIVIA
+  // --------------------------------------------------
+
   TriviaLanguage _triviaLanguage = TriviaLanguage.spanish;
+
   bool _savingLanguage = false;
+
   final _preferences = SharedPreferencesAsync();
+
   static const _triviaLanguageKey = 'trivia_language';
 
   @override
   void initState() {
     super.initState();
+
     _restoreTriviaLanguage();
   }
 
+  // Recupera el idioma guardado cuando se inicia
+  // la aplicación.
   Future<void> _restoreTriviaLanguage() async {
     try {
       final saved = await _preferences.getString(_triviaLanguageKey);
+
       if (mounted && !_savingLanguage && saved == TriviaLanguage.english.name) {
-        setState(() => _triviaLanguage = TriviaLanguage.english);
+        setState(() {
+          _triviaLanguage = TriviaLanguage.english;
+        });
       }
     } catch (error) {
       debugPrint('No se pudo leer el idioma de la trivia: $error');
     }
   }
 
+  // Guarda el idioma seleccionado desde Trivia.
+  //
+  // Aunque eliminamos Ajustes, conservamos
+  // completamente esta funcionalidad.
   Future<void> _changeTriviaLanguage(TriviaLanguage language) async {
-    if (_savingLanguage || language == _triviaLanguage) return;
-    setState(() => _savingLanguage = true);
+    if (_savingLanguage || language == _triviaLanguage) {
+      return;
+    }
+
+    setState(() {
+      _savingLanguage = true;
+    });
+
     try {
       await _preferences.setString(_triviaLanguageKey, language.name);
-      if (mounted) setState(() => _triviaLanguage = language);
+
+      if (mounted) {
+        setState(() {
+          _triviaLanguage = language;
+        });
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -90,17 +123,34 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
         );
       }
     } finally {
-      if (mounted) setState(() => _savingLanguage = false);
+      if (mounted) {
+        setState(() {
+          _savingLanguage = false;
+        });
+      }
     }
   }
 
+  // --------------------------------------------------
+  // COLORES
+  // --------------------------------------------------
+
   static const _background = Color(0xFF090B10);
+
   static const _surface = Color(0xFF151820);
+
   static const _red = Color(0xFFFF6B64);
+
   static const _muted = Color(0xFFAFB6C5);
 
+  // --------------------------------------------------
+  // CAMBIO DE PESTAÑA
+  // --------------------------------------------------
+
   void _selectTab(int index) {
-    if (_selectedIndex == index) return;
+    if (_selectedIndex == index) {
+      return;
+    }
 
     setState(() {
       _selectedIndex = index;
@@ -109,13 +159,24 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
   }
 
+  // --------------------------------------------------
+  // INTERFAZ PRINCIPAL
+  // --------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _background,
+
+      // Conservamos IndexedStack para mantener
+      // el estado de las pestañas al navegar.
       body: IndexedStack(
         index: _selectedIndex,
         children: [
+          // ==========================================
+          // 1. ÍNDICE
+          // ==========================================
+
           CatalogPage(
             repository: widget.pokemonRepository,
             searchRepository: widget.searchRepository,
@@ -127,58 +188,42 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
             refreshStream: widget.refreshStream,
           ),
 
+          // ==========================================
+          // 2. FAVORITOS
+          // ==========================================
           FavoritesPage(
             favoriteRepository: widget.favoriteRepository,
             pokemonRepository: widget.pokemonRepository,
             detailRepository: widget.detailRepository,
           ),
 
+          // ==========================================
+          // 3. TRIVIA
+          // ==========================================
           TriviaPage(
             pokemonRepository: widget.pokemonRepository,
             historyRepository: widget.triviaHistoryRepository,
+
+            // El idioma se sigue controlando
+            // desde la propia Trivia.
             language: _triviaLanguage,
+
             onLanguageChanged: _savingLanguage ? null : _changeTriviaLanguage,
           ),
 
+          // ==========================================
+          // 4. LOGROS
+          // ==========================================
           TriviaAchievementsPage(
             repository: widget.triviaHistoryRepository,
             language: _triviaLanguage,
           ),
-
-          ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                'Ajustes',
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(color: Colors.white),
-              ),
-              const SizedBox(height: 12),
-              DropdownButton<TriviaLanguage>(
-                value: _triviaLanguage,
-                dropdownColor: _surface,
-                style: const TextStyle(color: Colors.white),
-                onChanged: _savingLanguage
-                    ? null
-                    : (language) {
-                        if (language != null) _changeTriviaLanguage(language);
-                      },
-                items: const [
-                  DropdownMenuItem(
-                    value: TriviaLanguage.spanish,
-                    child: Text('Trivia · Español'),
-                  ),
-                  DropdownMenuItem(
-                    value: TriviaLanguage.english,
-                    child: Text('Trivia · English'),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ],
       ),
 
+      // ==========================================
+      // BARRA INFERIOR: CUATRO PESTAÑAS
+      // ==========================================
       bottomNavigationBar: SafeArea(
         top: false,
         child: Container(
@@ -190,34 +235,35 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
             padding: const EdgeInsets.fromLTRB(5, 8, 5, 5),
             child: Row(
               children: [
+                // ÍNDICE
                 _buildNavigationItem(
                   index: 0,
                   icon: Icons.catching_pokemon,
                   label: 'Índice',
                 ),
+
+                // FAVORITOS
                 _buildNavigationItem(
                   index: 1,
                   icon: Icons.star_border_rounded,
                   selectedIcon: Icons.star_rounded,
                   label: 'Favoritos',
                 ),
+
+                // TRIVIA
                 _buildNavigationItem(
                   index: 2,
                   icon: Icons.emoji_events_outlined,
                   selectedIcon: Icons.emoji_events,
                   label: 'Trivia',
                 ),
+
+                // LOGROS
                 _buildNavigationItem(
                   index: 3,
                   icon: Icons.military_tech_outlined,
                   selectedIcon: Icons.military_tech,
                   label: 'Logros',
-                ),
-                _buildNavigationItem(
-                  index: 4,
-                  icon: Icons.settings_outlined,
-                  selectedIcon: Icons.settings,
-                  label: 'Ajustes',
                 ),
               ],
             ),
@@ -226,6 +272,10 @@ class _PokedexHomePageState extends State<PokedexHomePage> {
       ),
     );
   }
+
+  // --------------------------------------------------
+  // ELEMENTO DE NAVEGACIÓN
+  // --------------------------------------------------
 
   Widget _buildNavigationItem({
     required int index,

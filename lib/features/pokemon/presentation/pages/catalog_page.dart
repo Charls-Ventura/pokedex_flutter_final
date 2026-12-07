@@ -1011,7 +1011,12 @@ class _CatalogPageState extends State<CatalogPage> {
                         return const Center(child: CircularProgressIndicator());
                       }
 
-                      final pokemons = catalogSnapshot.data!;
+                      final pokemons = catalogSnapshot.data!
+                          .where(
+                            (pokemon) =>
+                                pokemon.id == pokemon.nationalDexNumber,
+                          )
+                          .toList();
 
                       return StreamBuilder<SyncMetadata?>(
                         stream: widget.paginationStream,

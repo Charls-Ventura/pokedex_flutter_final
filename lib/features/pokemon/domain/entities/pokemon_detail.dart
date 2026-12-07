@@ -85,6 +85,13 @@ class PokemonSpeciesInfo {
 
   final List<PokemonEggGroup> eggGroups;
 
+  /// Proporcion de hembras en octavos.
+  /// -1 indica especie sin genero.
+  final int? genderRate;
+
+  /// Contador inicial de eclosion de PokeAPI.
+  final int? hatchCounter;
+
   PokemonSpeciesInfo({
     required this.id,
     required this.name,
@@ -97,6 +104,8 @@ class PokemonSpeciesInfo {
     this.evolutionChainId,
     this.genus,
     this.description,
+    this.genderRate,
+    this.hatchCounter,
   }) : eggGroups = List.unmodifiable(eggGroups);
 }
 

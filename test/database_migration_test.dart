@@ -81,13 +81,23 @@ Future<Set<String>> _readObjects(AppDatabase db, String type) async {
 }
 
 Future<void> _verifySchema(AppDatabase db) async {
-  expect(db.schemaVersion, 5);
+  expect(db.schemaVersion, 6);
 
-  expect(await _readSchemaVersion(db), 5);
+  expect(await _readSchemaVersion(db), 6);
 
   expect(await _readObjects(db, 'table'), containsAll(_expectedTables));
 
   expect(await _readObjects(db, 'index'), containsAll(_expectedIndexes));
+
+  final speciesColumns = await db
+      .customSelect('PRAGMA table_info(pokemon_species)')
+      .get();
+
+  final columnNames = speciesColumns
+      .map((row) => row.read<String>('name'))
+      .toSet();
+
+  expect(columnNames, containsAll({'gender_rate', 'hatch_counter'}));
 
   expect(await db.select(db.triviaGames).get(), isEmpty);
 

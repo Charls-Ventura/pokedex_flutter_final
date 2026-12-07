@@ -2811,6 +2811,28 @@ class $PokemonSpeciesTable extends PokemonSpecies
       'CHECK ("is_baby" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _genderRateMeta = const VerificationMeta(
+    'genderRate',
+  );
+  @override
+  late final GeneratedColumn<int> genderRate = GeneratedColumn<int>(
+    'gender_rate',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hatchCounterMeta = const VerificationMeta(
+    'hatchCounter',
+  );
+  @override
+  late final GeneratedColumn<int> hatchCounter = GeneratedColumn<int>(
+    'hatch_counter',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -2833,6 +2855,8 @@ class $PokemonSpeciesTable extends PokemonSpecies
     isLegendary,
     isMythical,
     isBaby,
+    genderRate,
+    hatchCounter,
     updatedAt,
   ];
   @override
@@ -2918,6 +2942,21 @@ class $PokemonSpeciesTable extends PokemonSpecies
     } else if (isInserting) {
       context.missing(_isBabyMeta);
     }
+    if (data.containsKey('gender_rate')) {
+      context.handle(
+        _genderRateMeta,
+        genderRate.isAcceptableOrUnknown(data['gender_rate']!, _genderRateMeta),
+      );
+    }
+    if (data.containsKey('hatch_counter')) {
+      context.handle(
+        _hatchCounterMeta,
+        hatchCounter.isAcceptableOrUnknown(
+          data['hatch_counter']!,
+          _hatchCounterMeta,
+        ),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -2971,6 +3010,14 @@ class $PokemonSpeciesTable extends PokemonSpecies
         DriftSqlType.bool,
         data['${effectivePrefix}is_baby'],
       )!,
+      genderRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}gender_rate'],
+      ),
+      hatchCounter: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hatch_counter'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -2995,6 +3042,8 @@ class PokemonSpeciesRow extends DataClass
   final bool isLegendary;
   final bool isMythical;
   final bool isBaby;
+  final int? genderRate;
+  final int? hatchCounter;
   final DateTime updatedAt;
   const PokemonSpeciesRow({
     required this.id,
@@ -3006,6 +3055,8 @@ class PokemonSpeciesRow extends DataClass
     required this.isLegendary,
     required this.isMythical,
     required this.isBaby,
+    this.genderRate,
+    this.hatchCounter,
     required this.updatedAt,
   });
   @override
@@ -3028,6 +3079,12 @@ class PokemonSpeciesRow extends DataClass
     map['is_legendary'] = Variable<bool>(isLegendary);
     map['is_mythical'] = Variable<bool>(isMythical);
     map['is_baby'] = Variable<bool>(isBaby);
+    if (!nullToAbsent || genderRate != null) {
+      map['gender_rate'] = Variable<int>(genderRate);
+    }
+    if (!nullToAbsent || hatchCounter != null) {
+      map['hatch_counter'] = Variable<int>(hatchCounter);
+    }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -3051,6 +3108,12 @@ class PokemonSpeciesRow extends DataClass
       isLegendary: Value(isLegendary),
       isMythical: Value(isMythical),
       isBaby: Value(isBaby),
+      genderRate: genderRate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(genderRate),
+      hatchCounter: hatchCounter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(hatchCounter),
       updatedAt: Value(updatedAt),
     );
   }
@@ -3070,6 +3133,8 @@ class PokemonSpeciesRow extends DataClass
       isLegendary: serializer.fromJson<bool>(json['isLegendary']),
       isMythical: serializer.fromJson<bool>(json['isMythical']),
       isBaby: serializer.fromJson<bool>(json['isBaby']),
+      genderRate: serializer.fromJson<int?>(json['genderRate']),
+      hatchCounter: serializer.fromJson<int?>(json['hatchCounter']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -3086,6 +3151,8 @@ class PokemonSpeciesRow extends DataClass
       'isLegendary': serializer.toJson<bool>(isLegendary),
       'isMythical': serializer.toJson<bool>(isMythical),
       'isBaby': serializer.toJson<bool>(isBaby),
+      'genderRate': serializer.toJson<int?>(genderRate),
+      'hatchCounter': serializer.toJson<int?>(hatchCounter),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -3100,6 +3167,8 @@ class PokemonSpeciesRow extends DataClass
     bool? isLegendary,
     bool? isMythical,
     bool? isBaby,
+    Value<int?> genderRate = const Value.absent(),
+    Value<int?> hatchCounter = const Value.absent(),
     DateTime? updatedAt,
   }) => PokemonSpeciesRow(
     id: id ?? this.id,
@@ -3113,6 +3182,8 @@ class PokemonSpeciesRow extends DataClass
     isLegendary: isLegendary ?? this.isLegendary,
     isMythical: isMythical ?? this.isMythical,
     isBaby: isBaby ?? this.isBaby,
+    genderRate: genderRate.present ? genderRate.value : this.genderRate,
+    hatchCounter: hatchCounter.present ? hatchCounter.value : this.hatchCounter,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   PokemonSpeciesRow copyWithCompanion(PokemonSpeciesCompanion data) {
@@ -3136,6 +3207,12 @@ class PokemonSpeciesRow extends DataClass
           ? data.isMythical.value
           : this.isMythical,
       isBaby: data.isBaby.present ? data.isBaby.value : this.isBaby,
+      genderRate: data.genderRate.present
+          ? data.genderRate.value
+          : this.genderRate,
+      hatchCounter: data.hatchCounter.present
+          ? data.hatchCounter.value
+          : this.hatchCounter,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -3152,6 +3229,8 @@ class PokemonSpeciesRow extends DataClass
           ..write('isLegendary: $isLegendary, ')
           ..write('isMythical: $isMythical, ')
           ..write('isBaby: $isBaby, ')
+          ..write('genderRate: $genderRate, ')
+          ..write('hatchCounter: $hatchCounter, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -3168,6 +3247,8 @@ class PokemonSpeciesRow extends DataClass
     isLegendary,
     isMythical,
     isBaby,
+    genderRate,
+    hatchCounter,
     updatedAt,
   );
   @override
@@ -3183,6 +3264,8 @@ class PokemonSpeciesRow extends DataClass
           other.isLegendary == this.isLegendary &&
           other.isMythical == this.isMythical &&
           other.isBaby == this.isBaby &&
+          other.genderRate == this.genderRate &&
+          other.hatchCounter == this.hatchCounter &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -3196,6 +3279,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
   final Value<bool> isLegendary;
   final Value<bool> isMythical;
   final Value<bool> isBaby;
+  final Value<int?> genderRate;
+  final Value<int?> hatchCounter;
   final Value<DateTime> updatedAt;
   const PokemonSpeciesCompanion({
     this.id = const Value.absent(),
@@ -3207,6 +3292,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
     this.isLegendary = const Value.absent(),
     this.isMythical = const Value.absent(),
     this.isBaby = const Value.absent(),
+    this.genderRate = const Value.absent(),
+    this.hatchCounter = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
   PokemonSpeciesCompanion.insert({
@@ -3219,6 +3306,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
     required bool isLegendary,
     required bool isMythical,
     required bool isBaby,
+    this.genderRate = const Value.absent(),
+    this.hatchCounter = const Value.absent(),
     required DateTime updatedAt,
   }) : name = Value(name),
        isLegendary = Value(isLegendary),
@@ -3235,6 +3324,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
     Expression<bool>? isLegendary,
     Expression<bool>? isMythical,
     Expression<bool>? isBaby,
+    Expression<int>? genderRate,
+    Expression<int>? hatchCounter,
     Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
@@ -3247,6 +3338,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
       if (isLegendary != null) 'is_legendary': isLegendary,
       if (isMythical != null) 'is_mythical': isMythical,
       if (isBaby != null) 'is_baby': isBaby,
+      if (genderRate != null) 'gender_rate': genderRate,
+      if (hatchCounter != null) 'hatch_counter': hatchCounter,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
   }
@@ -3261,6 +3354,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
     Value<bool>? isLegendary,
     Value<bool>? isMythical,
     Value<bool>? isBaby,
+    Value<int?>? genderRate,
+    Value<int?>? hatchCounter,
     Value<DateTime>? updatedAt,
   }) {
     return PokemonSpeciesCompanion(
@@ -3273,6 +3368,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
       isLegendary: isLegendary ?? this.isLegendary,
       isMythical: isMythical ?? this.isMythical,
       isBaby: isBaby ?? this.isBaby,
+      genderRate: genderRate ?? this.genderRate,
+      hatchCounter: hatchCounter ?? this.hatchCounter,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -3307,6 +3404,12 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
     if (isBaby.present) {
       map['is_baby'] = Variable<bool>(isBaby.value);
     }
+    if (genderRate.present) {
+      map['gender_rate'] = Variable<int>(genderRate.value);
+    }
+    if (hatchCounter.present) {
+      map['hatch_counter'] = Variable<int>(hatchCounter.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -3325,6 +3428,8 @@ class PokemonSpeciesCompanion extends UpdateCompanion<PokemonSpeciesRow> {
           ..write('isLegendary: $isLegendary, ')
           ..write('isMythical: $isMythical, ')
           ..write('isBaby: $isBaby, ')
+          ..write('genderRate: $genderRate, ')
+          ..write('hatchCounter: $hatchCounter, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -11960,6 +12065,8 @@ typedef $$PokemonSpeciesTableCreateCompanionBuilder =
       required bool isLegendary,
       required bool isMythical,
       required bool isBaby,
+      Value<int?> genderRate,
+      Value<int?> hatchCounter,
       required DateTime updatedAt,
     });
 typedef $$PokemonSpeciesTableUpdateCompanionBuilder =
@@ -11973,6 +12080,8 @@ typedef $$PokemonSpeciesTableUpdateCompanionBuilder =
       Value<bool> isLegendary,
       Value<bool> isMythical,
       Value<bool> isBaby,
+      Value<int?> genderRate,
+      Value<int?> hatchCounter,
       Value<DateTime> updatedAt,
     });
 
@@ -12118,6 +12227,16 @@ class $$PokemonSpeciesTableFilterComposer
 
   ColumnFilters<bool> get isBaby => $composableBuilder(
     column: $table.isBaby,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get genderRate => $composableBuilder(
+    column: $table.genderRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get hatchCounter => $composableBuilder(
+    column: $table.hatchCounter,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12281,6 +12400,16 @@ class $$PokemonSpeciesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get genderRate => $composableBuilder(
+    column: $table.genderRate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get hatchCounter => $composableBuilder(
+    column: $table.hatchCounter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -12332,6 +12461,16 @@ class $$PokemonSpeciesTableAnnotationComposer
 
   GeneratedColumn<bool> get isBaby =>
       $composableBuilder(column: $table.isBaby, builder: (column) => column);
+
+  GeneratedColumn<int> get genderRate => $composableBuilder(
+    column: $table.genderRate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get hatchCounter => $composableBuilder(
+    column: $table.hatchCounter,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -12484,6 +12623,8 @@ class $$PokemonSpeciesTableTableManager
                 Value<bool> isLegendary = const Value.absent(),
                 Value<bool> isMythical = const Value.absent(),
                 Value<bool> isBaby = const Value.absent(),
+                Value<int?> genderRate = const Value.absent(),
+                Value<int?> hatchCounter = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => PokemonSpeciesCompanion(
                 id: id,
@@ -12495,6 +12636,8 @@ class $$PokemonSpeciesTableTableManager
                 isLegendary: isLegendary,
                 isMythical: isMythical,
                 isBaby: isBaby,
+                genderRate: genderRate,
+                hatchCounter: hatchCounter,
                 updatedAt: updatedAt,
               ),
           createCompanionCallback:
@@ -12508,6 +12651,8 @@ class $$PokemonSpeciesTableTableManager
                 required bool isLegendary,
                 required bool isMythical,
                 required bool isBaby,
+                Value<int?> genderRate = const Value.absent(),
+                Value<int?> hatchCounter = const Value.absent(),
                 required DateTime updatedAt,
               }) => PokemonSpeciesCompanion.insert(
                 id: id,
@@ -12519,6 +12664,8 @@ class $$PokemonSpeciesTableTableManager
                 isLegendary: isLegendary,
                 isMythical: isMythical,
                 isBaby: isBaby,
+                genderRate: genderRate,
+                hatchCounter: hatchCounter,
                 updatedAt: updatedAt,
               ),
           withReferenceMapper: (p0) => p0

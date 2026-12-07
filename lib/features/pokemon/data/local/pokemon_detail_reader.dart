@@ -207,6 +207,8 @@ class PokemonDetailReader {
       evolutionChainId: species.evolutionChainId,
       genus: species.genus,
       description: species.description,
+      genderRate: species.genderRate,
+      hatchCounter: species.hatchCounter,
       isLegendary: species.isLegendary,
       isMythical: species.isMythical,
       isBaby: species.isBaby,

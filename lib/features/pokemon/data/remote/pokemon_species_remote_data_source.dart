@@ -105,6 +105,8 @@ class PokemonSpeciesRemoteDataSource {
       is_legendary
       is_mythical
       is_baby
+      gender_rate
+      hatch_counter
 
       namesEs: pokemonspeciesnames(
         where: {language_id: {_eq: 7}}
@@ -349,6 +351,8 @@ class PokemonSpeciesRemoteDataSource {
       isLegendary: _flag(row['is_legendary']),
       isMythical: _flag(row['is_mythical']),
       isBaby: _flag(row['is_baby']),
+      genderRate: _optionalInt(row['gender_rate']),
+      hatchCounter: _optionalInt(row['hatch_counter']),
       updatedAt: now,
       eggGroups: groups,
     );

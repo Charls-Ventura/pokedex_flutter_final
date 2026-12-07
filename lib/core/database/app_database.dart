@@ -165,6 +165,10 @@ class PokemonSpecies extends Table {
 
   BoolColumn get isBaby => boolean()();
 
+  IntColumn get genderRate => integer().nullable()();
+
+  IntColumn get hatchCounter => integer().nullable()();
+
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
@@ -492,7 +496,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -592,6 +596,30 @@ class AppDatabase extends _$AppDatabase {
             'CREATE INDEX IF NOT EXISTS idx_trivia_games_played_at '
             'ON trivia_games (played_at)',
           );
+        }
+
+        // Version 5 -> Version 6:
+        // datos adicionales de crianza.
+        if (from < 6 && to >= 6) {
+          final columns = await customSelect(
+            'PRAGMA table_info(pokemon_species)',
+          ).get();
+
+          final names = columns.map((row) => row.read<String>('name')).toSet();
+
+          if (!names.contains('gender_rate')) {
+            await customStatement(
+              'ALTER TABLE pokemon_species '
+              'ADD COLUMN gender_rate INTEGER',
+            );
+          }
+
+          if (!names.contains('hatch_counter')) {
+            await customStatement(
+              'ALTER TABLE pokemon_species '
+              'ADD COLUMN hatch_counter INTEGER',
+            );
+          }
         }
       });
     },

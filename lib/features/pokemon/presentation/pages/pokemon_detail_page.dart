@@ -10,6 +10,7 @@ import '../widgets/pokemon_abilities_card.dart';
 import '../widgets/pokemon_evolution_card.dart';
 import '../widgets/pokemon_moves_card.dart';
 import '../widgets/pokemon_matchups_card.dart';
+import '../widgets/pokemon_breeding_card.dart';
 import '../widgets/pokemon_variants_card.dart';
 import '../widgets/pokemon_actions_card.dart';
 import '../widgets/pokemon_transformations_card.dart';
@@ -50,7 +51,6 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
   // 1: Evoluciones
   // 2: Movimientos
   // 3: Crianza
-  // 4: Localización
   int _selectedTab = 0;
 
   @override
@@ -243,11 +243,6 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
                 icon: Icons.catching_pokemon,
               ),
               _buildTab(index: 3, label: 'Crianza', icon: Icons.egg_outlined),
-              _buildTab(
-                index: 4,
-                label: 'Localización',
-                icon: Icons.location_on_outlined,
-              ),
             ],
           ),
         ),
@@ -408,8 +403,7 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
         return _buildMovesContent(detail);
       case 3:
         return _buildBreedingContent(detail);
-      case 4:
-        return _buildLocationContent();
+
       default:
         return _buildDescriptionContent(context, detail);
     }
@@ -703,12 +697,26 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
 
         PokemonMatchupsCard(detail: detail),
 
-        _buildSectionLabel(
-          'Información de la especie',
-          icon: Icons.info_outline,
-        ),
+        if (detail.species.genus?.trim().isNotEmpty ?? false) ...[
+          _buildSectionLabel(
+            'Categoría de la especie',
+            icon: Icons.info_outline,
+          ),
 
-        PokemonMetadataCard(detail: detail),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _border),
+            ),
+            child: Text(
+              detail.species.genus!.trim(),
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
+          ),
+        ],
 
         _buildSectionLabel('Formas y variantes', icon: Icons.layers_outlined),
 
@@ -845,66 +853,10 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
 
       const SizedBox(height: 18),
 
-      PokemonMetadataCard(detail: detail),
+      PokemonBreedingCard(species: detail.species),
     ]);
   }
 
   // --------------------------------------------------
-  // PESTAÑA 5: LOCALIZACIÓN
   // --------------------------------------------------
-
-  Widget _buildLocationContent() {
-    return _buildTabList([
-      _buildTabIntroduction(
-        icon: Icons.location_on_outlined,
-        title: 'Localización',
-        subtitle:
-            'Las ubicaciones de aparición '
-            'dependen de la versión del juego.',
-      ),
-
-      const SizedBox(height: 18),
-
-      Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
-        decoration: BoxDecoration(
-          color: _surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _border),
-        ),
-        child: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.map_outlined, size: 52, color: _red),
-
-            SizedBox(height: 17),
-
-            Text(
-              'Ubicaciones no disponibles',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-
-            SizedBox(height: 10),
-
-            Text(
-              'Todavía no tenemos guardadas '
-              'las ubicaciones por videojuego '
-              'para esta especie.\n\n'
-              'Esta sección se completará cuando '
-              'integremos esos datos reales '
-              'con la Pokédex.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _muted, fontSize: 12, height: 1.6),
-            ),
-          ],
-        ),
-      ),
-    ]);
-  }
 }
