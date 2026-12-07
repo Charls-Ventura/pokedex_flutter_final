@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -5,47 +6,110 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../pokemon/domain/entities/pokemon.dart';
 import '../domain/trivia_engine.dart';
 
-/// Uses the same disk cache as the catalog and keeps the selected images in
-/// memory for the round, so losing the connection mid-game has no effect.
+/// Prepara imágenes de Pokémon para una partida de Trivia.
+///
+/// - Selecciona candidatos aleatoriamente.
+/// - Reutiliza imágenes guardadas en caché.
+/// - Intenta ampliar el grupo cuando hay conexión.
+/// - Mantiene las imágenes en memoria durante la partida.
+/// - Permite jugar sin Internet si existen suficientes
+///   imágenes almacenadas.
 Future<Map<int, Uint8List>> loadTriviaImages(
   TriviaEngine engine,
   List<Pokemon> candidates,
 ) async {
   final cache = CachedNetworkImageProvider.defaultCacheManager;
+
   final images = <int, Uint8List>{};
 
-  Future<void> load(Pokemon pokemon, {required bool allowDownload}) async {
+  const maximumImages = 30;
+  const targetImages = 20;
+  const batchSize = 10;
+  const maximumDownloadAttempts = 30;
+
+  // Cada partida explora Pokémon diferentes.
+  final shuffled = List<Pokemon>.of(candidates)..shuffle(Random());
+
+  // ==================================================
+  // 1. BUSCAR IMÁGENES YA GUARDADAS
+  // ==================================================
+
+  Future<void> loadCached(Pokemon pokemon) async {
+    if (images.containsKey(pokemon.id)) return;
+
     final url = engine.imageUrlFor(pokemon);
     if (url == null) return;
+
     try {
-      final file = allowDownload
-          ? await cache.getSingleFile(url).timeout(const Duration(seconds: 3))
-          : (await cache.getFileFromCache(url))?.file;
-      if (file == null) return;
-      final bytes = await file.readAsBytes();
-      if (bytes.isNotEmpty) images[pokemon.id] = bytes;
+      final cached = await cache.getFileFromCache(url);
+
+      if (cached == null) return;
+
+      final bytes = await cached.file.readAsBytes();
+
+      if (bytes.isNotEmpty) {
+        images[pokemon.id] = bytes;
+      }
     } catch (_) {
-      // Missing, expired or unavailable images cannot become questions.
+      // Una imagen dañada o ausente no impide
+      // continuar buscando otras.
     }
   }
 
-  for (var offset = 0; offset < candidates.length; offset += 10) {
-    await Future.wait(
-      candidates
-          .skip(offset)
-          .take(10)
-          .map((pokemon) => load(pokemon, allowDownload: false)),
-    );
-    if (images.length >= TriviaEngine.defaultQuestionCount) break;
+  for (
+    var offset = 0;
+    offset < shuffled.length && images.length < maximumImages;
+    offset += batchSize
+  ) {
+    await Future.wait(shuffled.skip(offset).take(batchSize).map(loadCached));
   }
-  if (images.length < TriviaEngine.minimumPokemon) {
-    await Future.wait(
-      candidates
-          .where((pokemon) => !images.containsKey(pokemon.id))
-          .take(TriviaEngine.defaultQuestionCount)
-          .map((pokemon) => load(pokemon, allowDownload: true)),
-    );
+
+  // ==================================================
+  // 2. AMPLIAR EL GRUPO CON NUEVAS IMÁGENES
+  // ==================================================
+
+  Future<void> downloadImage(Pokemon pokemon) async {
+    if (images.containsKey(pokemon.id)) return;
+
+    final url = engine.imageUrlFor(pokemon);
+    if (url == null) return;
+
+    try {
+      final file = await cache
+          .getSingleFile(url)
+          .timeout(const Duration(seconds: 3));
+
+      final bytes = await file.readAsBytes();
+
+      if (bytes.isNotEmpty) {
+        images[pokemon.id] = bytes;
+      }
+    } catch (_) {
+      // Si estamos offline o falla una descarga,
+      // seguimos usando las imágenes disponibles.
+    }
   }
+
+  if (images.length < targetImages) {
+    final missing = shuffled
+        .where((pokemon) => !images.containsKey(pokemon.id))
+        .take(maximumDownloadAttempts)
+        .toList();
+
+    for (
+      var offset = 0;
+      offset < missing.length && images.length < targetImages;
+      offset += batchSize
+    ) {
+      await Future.wait(
+        missing.skip(offset).take(batchSize).map(downloadImage),
+      );
+    }
+  }
+
+  // ==================================================
+  // 3. ENTREGAR LAS IMÁGENES PARA LA PARTIDA
+  // ==================================================
 
   return images;
 }

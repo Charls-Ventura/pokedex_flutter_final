@@ -12,6 +12,7 @@ import '../widgets/pokemon_moves_card.dart';
 import '../widgets/pokemon_matchups_card.dart';
 import '../widgets/pokemon_variants_card.dart';
 import '../widgets/pokemon_actions_card.dart';
+import '../widgets/pokemon_transformations_card.dart';
 
 import 'package:pokedex_flutter/features/favorites/domain/repositories/favorite_repository.dart';
 
@@ -774,15 +775,35 @@ class _PokemonDetailPageState extends State<PokemonDetailPage> {
         icon: Icons.account_tree_outlined,
         title: 'Evoluciones',
         subtitle:
-            'Consulta la cadena evolutiva '
-            'disponible para esta especie.',
+            'Consulta la cadena evolutiva y las '
+            'transformaciones especiales disponibles.',
       ),
 
       const SizedBox(height: 18),
 
+      // Cadena evolutiva normal.
       PokemonEvolutionCard(
         species: detail.species,
         evolutions: detail.evolutions,
+      ),
+
+      const SizedBox(height: 16),
+
+      // Mega Evolución y Dinamax / Gigamax.
+      PokemonTransformationsCard(
+        variants: detail.variants,
+        onVariantSelected: (variant) {
+          Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (context) => PokemonDetailPage(
+                pokemonId: variant.pokemonId,
+                pokemonName: variant.name,
+                repository: widget.repository,
+                favoriteRepository: widget.favoriteRepository,
+              ),
+            ),
+          );
+        },
       ),
     ]);
   }
